@@ -1,6 +1,7 @@
 # Adaptive Coach — vérification et distribution, sans Mac personnel.
 #  - « moteur » : tests unitaires du moteur de recommandation (Linux, rapide).
 #  - « compilation » : compile l'app iPhone + Apple Watch + widgets + complications (simulateur et appareil, sans signature).
+#  - « publication » : IPA « gratuit » et « complet » publiés dans la Release adaptive-coach-sideload.
 #  - « testflight » : manuel (Actions › Adaptive Coach › Run workflow), nécessite un compte Apple Developer payant.
 name: Adaptive Coach
 
@@ -77,12 +78,72 @@ jobs:
           plutil -p "$APP/Watch/AdaptiveCoachWatch.app/Info.plist" | grep -E "WKCompanion|WKBackgroundModes|WKRunsIndependently" -A1
           echo "Avertissements Swift dans le code du projet :"
           grep -hE "AdaptiveCoach/(Shared|iOS|Watch|Widgets|WatchWidgets)/.*warning:" sim.log device.log | sed 's|.*/AdaptiveCoach/AdaptiveCoach/||' | sort -u | head -80 || true
+      - name: Fichiers IPA pour installation sans Mac (Sideloadly + identifiant Apple gratuit)
+        run: |
+          set -e
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path "*Release-iphoneos/AdaptiveCoach.app" | head -1)
+          OUT="$RUNNER_TEMP/ipa"; mkdir -p "$OUT"
+          # Signature ad hoc AVEC les droits (HealthKit, App Group) : sans elle, l'outil de
+          # re-signature ne saurait pas qu'il faut demander HealthKit, et l'app ne lirait rien.
+          sign() { codesign --force --sign - --timestamp=none --generate-entitlement-der ${2:+--entitlements "$2"} "$1"; }
+          package() { # $1 = nom, $2 = « complet » ou « gratuit »
+            rm -rf "$RUNNER_TEMP/p"; mkdir -p "$RUNNER_TEMP/p/Payload"
+            cp -R "$APP" "$RUNNER_TEMP/p/Payload/"
+            local A="$RUNNER_TEMP/p/Payload/AdaptiveCoach.app"
+            local W="$A/Watch/AdaptiveCoachWatch.app"
+            if [ "$2" = "gratuit" ]; then
+              # Compte gratuit : 3 apps actives maximum, extensions comprises.
+              # On garde l'app iPhone + l'app montre (2), on retire widgets et complications.
+              rm -rf "$A/PlugIns/AdaptiveCoachWidgets.appex" "$W/PlugIns/AdaptiveCoachComplications.appex"
+            else
+              sign "$W/PlugIns/AdaptiveCoachComplications.appex" Config/WatchWidgets.entitlements
+              sign "$A/PlugIns/AdaptiveCoachWidgets.appex" Config/Widgets.entitlements
+            fi
+            sign "$W" Config/Watch.entitlements
+            sign "$A" Config/AdaptiveCoach.entitlements
+            codesign -d --entitlements - "$A" 2>/dev/null | grep -q healthkit
+            codesign -d --entitlements - "$W" 2>/dev/null | grep -q healthkit
+            (cd "$RUNNER_TEMP/p" && zip -qry "$OUT/$1" Payload)
+            echo "$1 :"; (cd "$RUNNER_TEMP/p/Payload" && find . -name "*.app" -o -name "*.appex")
+          }
+          package AdaptiveCoach-gratuit.ipa gratuit
+          package AdaptiveCoach-complet.ipa complet
+          ls -lh "$OUT"
+      - name: IPA (artefact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: adaptive-coach-ipa
+          path: ${{ runner.temp }}/ipa/*.ipa
       - name: Journaux
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: adaptive-coach-build-logs
           path: AdaptiveCoach/*.log
+
+  publication:
+    # Met les IPA à disposition sur la page « Releases » du dépôt (téléchargeables depuis un PC Windows).
+    needs: [ moteur, compilation ]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: adaptive-coach-ipa
+          path: ipa
+      - name: Release « adaptive-coach-sideload »
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG=adaptive-coach-sideload
+          NOTES="Build automatique du commit ${GITHUB_SHA::7} (branche ${GITHUB_REF_NAME}). Non signé pour l'App Store : à installer avec Sideloadly et un identifiant Apple gratuit — voir AdaptiveCoach/GUIDE_INSTALLATION.md, partie B."
+          gh release delete "$TAG" --cleanup-tag --yes >/dev/null 2>&1 || true
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+            --title "Adaptive Coach — installation sans Mac" --notes "$NOTES"
+          gh release upload "$TAG" ipa/*.ipa --clobber
 
   testflight:
     needs: [ moteur, compilation ]

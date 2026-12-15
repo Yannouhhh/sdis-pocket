@@ -2,14 +2,16 @@
 
 ## 0. Choisir sa méthode
 
-| | **A. Avec un Mac (Xcode)** | **B. Sans Mac (GitHub Actions + TestFlight)** |
-|---|---|---|
-| Matériel | Mac récent avec Xcode 26 | Aucun Mac : compilation sur un Mac hébergé par GitHub |
-| Compte Apple | Identifiant Apple gratuit possible (voir limites) ou Apple Developer | **Apple Developer Program obligatoire (99 €/an)** |
-| Durée de validité | 7 jours (gratuit) / 1 an (payant) | 90 jours par build TestFlight, renouvelable en un clic |
-| App montre | Installée depuis Xcode | Installée automatiquement par TestFlight |
+| | **A. Avec un Mac (Xcode)** | **B. Sans Mac, gratuit (Sideloadly)** | **B bis. Sans Mac, payant (TestFlight)** |
+|---|---|---|---|
+| Matériel | Mac avec Xcode 26 | **Un PC Windows** (ou un Mac sans Xcode) + câble USB | Aucun ordinateur obligatoire |
+| Compilation | Sur votre Mac | **Par GitHub Actions** (Mac hébergé, gratuit pour ce dépôt public) | Par GitHub Actions |
+| Compte Apple | Identifiant Apple gratuit possible | **Identifiant Apple gratuit** | Apple Developer Program (99 €/an) |
+| Validité | 7 jours (gratuit) | **7 jours, à re-signer** (données conservées) | 90 jours par build |
+| App montre | Fiable | **Probable mais non garantie** (voir B6) | Fiable |
 
-> ⚠️ **SideStore / AltStore ne conviennent pas** pour cette app (contrairement à SDIS Pocket) : ils n'installent pas les apps Apple Watch et ne conservent pas de façon fiable les autorisations HealthKit.
+> **Recommandation :** sans Mac et sans payer, suivez la **méthode B**. Ses limites viennent d'Apple et de l'outil tiers, pas de l'app : relisez **B6** avant de commencer.
+> SideStore / AltStore restent déconseillés : ils n'installent pas les apps Apple Watch.
 
 Prérequis communs : **iPhone sous iOS 18 ou plus**, **Apple Watch sous watchOS 26** (Apple Watch Ultra 3 visée ; iPhone sous iOS 26 pour l'appairage), montre jumelée à l'iPhone.
 
@@ -56,7 +58,62 @@ d'identifiants d'app créés par semaine (cette app en utilise 4).
 
 ---
 
-## B. Installation sans Mac (TestFlight)
+## B. Installation sans Mac et gratuite (GitHub Actions + Sideloadly)
+
+Principe : un Mac de GitHub compile l'app à chaque modification et publie deux fichiers `.ipa` ; **Sideloadly**, sur un PC Windows,
+les signe avec **votre identifiant Apple gratuit** et les installe sur l'iPhone par câble ; l'app montre suit automatiquement.
+
+### B1. Récupérer le fichier IPA (sur le PC)
+1. Ouvrez la page GitHub du dépôt › **Releases** › **Adaptive Coach — installation sans Mac** (tag `adaptive-coach-sideload`).
+2. Téléchargez **`AdaptiveCoach-gratuit.ipa`** (app iPhone + app montre, sans widgets ni complications).
+   - Pourquoi « gratuit » : un identifiant Apple gratuit n'autorise que **3 apps actives** par appareil, **extensions comprises**.
+     La version complète en contient 4 (iPhone, montre, widgets, complications) et serait refusée.
+   - `AdaptiveCoach-complet.ipa` n'est utile qu'avec un compte payant.
+3. Si la Release n'existe pas encore : onglet **Actions › Adaptive Coach** › dernière exécution réussie › section *Artifacts* › `adaptive-coach-ipa` (ZIP à décompresser).
+
+### B2. Préparer le PC Windows (une seule fois)
+1. Installez **iTunes** et **iCloud** depuis le **site d'Apple** (versions « Windows sans Microsoft Store » ; les versions du Microsoft Store ne fonctionnent pas avec Sideloadly).
+2. Installez **Sideloadly** depuis son site officiel, `sideloadly.io` (gratuit ; méfiez-vous des sites copies).
+3. Conseillé : créez un **identifiant Apple secondaire** dédié à la signature (Sideloadly se connecte aux serveurs d'Apple avec ; l'authentification à deux facteurs est gérée).
+
+### B3. Préparer l'iPhone et la montre
+1. Branchez l'iPhone en USB, déverrouillez-le, touchez **Se fier à cet ordinateur**. Il doit apparaître dans iTunes.
+2. Apple Watch jumelée, déverrouillée, au poignet, Bluetooth actif.
+
+### B4. Installer
+1. Sideloadly : glissez `AdaptiveCoach-gratuit.ipa` dans la fenêtre, choisissez votre iPhone, saisissez votre identifiant Apple, **Start**.
+   Saisissez le code à deux facteurs si demandé. En fin d'opération : « Done ».
+2. iPhone › **Réglages › Confidentialité et sécurité › Mode développeur** › activer › redémarrer › confirmer
+   (l'option apparaît après la première installation).
+3. iPhone › **Réglages › Général › VPN et gestion de l'appareil** › votre identifiant › **Faire confiance**.
+4. Montre › **Réglages › Confidentialité et sécurité › Mode développeur** › activer › redémarrer (nécessaire pour lancer une app signée par un compte de développement).
+5. Si l'app n'est pas sur la montre : app **Watch** de l'iPhone › **Mon Apple Watch** › *Apps disponibles* › **Adaptive Coach › Installer**.
+6. Lancez l'app sur l'iPhone et suivez la partie **C**. Vérifiez **Réglages › Santé › Accès aux données › Adaptive Coach** : toutes les catégories doivent apparaître.
+
+### B5. Tous les 7 jours
+L'app cesse de s'ouvrir quand la signature expire. Rebranchez l'iPhone et refaites **B4 étape 1** avec le même identifiant Apple
+(dans Sideloadly, l'option de rafraîchissement automatique peut le faire tant que le PC et l'iPhone sont sur le même réseau).
+**Vos données sont conservées** si vous réinstallez par-dessus, sans supprimer l'app.
+
+### B6. Limites à connaître (faits, puis incertitudes)
+**Faits (règles Apple pour un identifiant gratuit) :** validité 7 jours ; 3 apps actives par appareil, extensions comprises ;
+nombre limité d'identifiants d'app créés par semaine ; pas de TestFlight. Dans la version « gratuit », pas de widgets iPhone,
+pas de complications, pas de commande (Centre de contrôle / Smart Stack) ; la Live Activity ne s'affiche pas. Le bouton Action,
+le suivi GPS, la récupération du matin calculée sur la montre et les notifications restent présents dans l'app.
+
+**Incertitudes (non vérifiables sans essai sur vos appareils) :**
+- **App montre** : selon les versions, Sideloadly conserve et re-signe l'app montre, ou la retire. Si elle manque après B4 étape 5,
+  essayez une autre version de Sideloadly (des retours indiquent que la 0.70.x la conserve et que la 0.72 la retire).
+- **HealthKit** : la documentation Apple ne permet pas de confirmer publiquement que les comptes gratuits obtiennent HealthKit hors Xcode.
+  Le fichier IPA embarque les droits HealthKit ; si Adaptive Coach n'apparaît pas dans **Réglages › Santé › Accès aux données**,
+  l'app fonctionnera seulement en mode « données insuffisantes » (recommandations prudentes, check-in manuel).
+  Dans ce cas, seules les méthodes A ou B bis permettent HealthKit.
+- **Livraison en arrière-plan** HealthKit : si le droit est retiré à la signature, la notification du matin arrivera
+  au plus tard à l'heure de secours choisie.
+
+---
+
+## B bis. Installation sans Mac, payante (TestFlight)
 
 Le dépôt contient le workflow `.github/workflows/adaptive-coach.yml`, qui compile et signe l'app sur un Mac de GitHub.
 
@@ -75,7 +132,7 @@ Le dépôt contient le workflow `.github/workflows/adaptive-coach.yml`, qui comp
 
 ---
 
-## C. Premier lancement (les deux méthodes)
+## C. Premier lancement (toutes les méthodes)
 
 1. Ouvrez **Adaptive Coach** sur l'iPhone. Le questionnaire compte 6 étapes : avertissement, **Apple Santé** (autorisation et import de 12 mois d'historique, avec un résumé et un niveau suggéré), profil et objectifs (force, hypertrophie, endurance, VO2 max, opérationnel), **expérience** (1RM connus, tractions, pompes, 5 km, zones fragiles), matériel et disponibilités, **Apple Watch**.
 2. **Autorisations** : dans la fiche Santé, touchez **Tout activer** (vous pouvez restreindre ensuite dans Réglages › Santé › Accès aux données).
@@ -120,6 +177,9 @@ Si votre Apple Watch est portée depuis longtemps, l'historique Santé des 90 de
 
 | Problème | Solution |
 |---|---|
+| Sideloadly : « Maximum number of apps » / limite d'apps | Utilisez `AdaptiveCoach-gratuit.ipa` ; supprimez les autres apps installées avec le même identifiant Apple gratuit |
+| Sideloadly : erreur de connexion / 2FA | Mettez Sideloadly à jour, vérifiez que iTunes et iCloud viennent du site d'Apple, réessayez avec un identifiant Apple secondaire |
+| L'app ne s'ouvre plus (après 7 jours) | Signature expirée : refaites B4 étape 1, sans supprimer l'app |
 | *Failed to register bundle identifier* | Identifiant déjà pris : refaites l'étape A3 (rechercher-remplacer) avec un autre nom |
 | Capacité HealthKit / App Groups refusée (compte gratuit) | Essayez **Try Again** ; si Xcode refuse, l'adhésion Apple Developer est nécessaire pour cette capacité |
 | Pas de score / « Données inaccessibles » | Réglages › Santé › Accès aux données › Adaptive Coach › tout activer ; déverrouillez l'iPhone et ouvrez l'app |
@@ -134,4 +194,5 @@ Si votre Apple Watch est portée depuis longtemps, l'historique Santé des 90 de
 
 ## F. Mettre à jour
 - **Mac** : récupérez la nouvelle version du dossier et refaites ▶︎ (les données sont conservées).
+- **Sideloadly** : téléchargez le nouvel IPA de la Release et refaites B4 étape 1 (données conservées).
 - **TestFlight** : relancez le workflow ; TestFlight propose la mise à jour.
