@@ -23,7 +23,7 @@ final class WorkoutKitService {
 
     /// Programme la séance du jour dans l'app Exercice et retire la précédente si la recommandation a changé.
     func syncToday(plan: SessionPlan, preferredHour: Int) async {
-        guard isSupported, WorkoutScheduler.shared.authorizationState == .authorized else { return }
+        guard isSupported, await WorkoutScheduler.shared.authorizationState == .authorized else { return }
         let lastID = UserDefaults.standard.string(forKey: scheduledKey)
         if lastID == plan.id { return }
         let scheduled = await WorkoutScheduler.shared.scheduledWorkouts
@@ -44,7 +44,7 @@ final class WorkoutKitService {
     /// Envoi manuel (bouton « Envoyer vers l'app Exercice »).
     func sendNow(plan: SessionPlan) async -> String {
         guard isSupported else { return "WorkoutKit n'est pas disponible sur cet appareil." }
-        if WorkoutScheduler.shared.authorizationState != .authorized {
+        if await WorkoutScheduler.shared.authorizationState != .authorized {
             guard await requestAuthorization() else { return "Autorisation refusée : Réglages › Confidentialité › Santé." }
         }
         UserDefaults.standard.removeObject(forKey: scheduledKey)
