@@ -7,7 +7,7 @@ name: iOS
 on:
   push:
     branches: [ main ]
-    paths-ignore: [ "web/**", ".github/workflows/web.yml", "*.md" ]
+    paths-ignore: [ "web/**", ".github/workflows/web.yml", "*.md", "AdaptiveCoach/**", ".github/workflows/adaptive-coach.yml" ]
   workflow_dispatch:
     inputs:
       testflight:

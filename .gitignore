@@ -5,3 +5,5 @@ build/
 *.p8
 *.ipa
 *.xcarchive
+.build/
+.swiftpm/
