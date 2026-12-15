@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "AC000000000000000000001F"
+               BlueprintIdentifier = "AC0000000000000000000020"
                BuildableName = "AdaptiveCoachWatch.app"
                BlueprintName = "AdaptiveCoachWatch"
                ReferencedContainer = "container:AdaptiveCoach.xcodeproj">
@@ -42,7 +42,7 @@
          runnableDebuggingMode = "0">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "AC000000000000000000001F"
+               BlueprintIdentifier = "AC0000000000000000000020"
                BuildableName = "AdaptiveCoachWatch.app"
                BlueprintName = "AdaptiveCoachWatch"
                ReferencedContainer = "container:AdaptiveCoach.xcodeproj">

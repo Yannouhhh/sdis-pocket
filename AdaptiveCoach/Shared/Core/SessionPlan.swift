@@ -157,12 +157,39 @@ public struct CoachSnapshot: Codable, Equatable, Sendable {
     public var plan: SessionPlan?
     public var nextShift: Date?
     public var nextShiftLabel: String?
+    // Détails affichés sur la montre (facultatifs : compatibles avec les instantanés antérieurs)
+    public var sleepHours: Double?
+    public var hrv: Double?
+    public var hrvBaseline: Double?
+    public var restingHR: Double?
+    public var acwr: Double?
+    public var adaptationSummary: String?
+    public var computedOnWatch: Bool?
 
     public init(generatedAt: Date, recoveryScore: Int?, recoveryLabel: String, energy: Int?, fatigue: Int?,
                 confidence: ConfidenceLevel, plan: SessionPlan?, nextShift: Date? = nil, nextShiftLabel: String? = nil) {
         self.generatedAt = generatedAt; self.recoveryScore = recoveryScore; self.recoveryLabel = recoveryLabel
         self.energy = energy; self.fatigue = fatigue; self.confidence = confidence; self.plan = plan
         self.nextShift = nextShift; self.nextShiftLabel = nextShiftLabel
+    }
+
+    /// Construit l'instantané à partir d'un rapport et d'une séance (logique identique iPhone / montre).
+    public static func make(report: ReadinessReport?, plan: SessionPlan?, shifts: [ShiftData], adaptation: AdaptationState?,
+                            now: Date, onWatch: Bool) -> CoachSnapshot {
+        let next = shifts.filter { $0.end > now }.sorted { $0.start < $1.start }.first
+        var s = CoachSnapshot(generatedAt: now, recoveryScore: report?.recovery.score,
+                              recoveryLabel: report?.recovery.band?.label ?? "Analyse en attente",
+                              energy: report?.energy.current, fatigue: report?.fatigue.score,
+                              confidence: report?.recovery.confidence ?? .low, plan: plan,
+                              nextShift: next?.start, nextShiftLabel: next?.type.label)
+        s.sleepHours = report?.today.sleepAsleep
+        s.hrv = report?.today.hrvSDNN
+        s.hrvBaseline = report?.baselines.reference(for: .lnHRV).map { exp($0.mean) }
+        s.restingHR = report?.today.restingHR
+        s.acwr = report?.load.acwr
+        s.adaptationSummary = adaptation?.summary
+        s.computedOnWatch = onWatch
+        return s
     }
 
     public static let placeholder = CoachSnapshot(

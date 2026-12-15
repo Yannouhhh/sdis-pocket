@@ -7,6 +7,9 @@
 	<array>
 		<string>workout-processing</string>
 	</array>
+	<!-- GPS pendant les séances extérieures (tracé enregistré dans Apple Santé, jamais transmis). -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Adaptive Coach utilise le GPS de la montre pendant vos séances extérieures pour mesurer distance, allure et tracé. Les données restent sur vos appareils.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

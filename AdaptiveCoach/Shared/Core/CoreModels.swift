@@ -231,15 +231,29 @@ public enum BodyRegion: String, Codable, CaseIterable, Sendable {
 }
 
 public enum Goal: String, Codable, CaseIterable, Sendable {
-    case firefighterReadiness, generalFitness, endurance, strength, bodyComposition
+    case firefighterReadiness, generalFitness, endurance, strength, hypertrophy, vo2max, bodyComposition
 
     public var label: String {
         switch self {
         case .firefighterReadiness: return "Condition opérationnelle sapeur-pompier"
         case .generalFitness: return "Forme générale"
         case .endurance: return "Endurance / cardio"
-        case .strength: return "Force / musculation"
+        case .strength: return "Force maximale"
+        case .hypertrophy: return "Prise de muscle (hypertrophie)"
+        case .vo2max: return "VO2 max / capacité aérobie"
         case .bodyComposition: return "Composition corporelle"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .firefighterReadiness: return "flame.fill"
+        case .generalFitness: return "heart.fill"
+        case .endurance: return "figure.run"
+        case .strength: return "scalemass.fill"
+        case .hypertrophy: return "dumbbell.fill"
+        case .vo2max: return "lungs.fill"
+        case .bodyComposition: return "figure.arms.open"
         }
     }
 }
@@ -435,19 +449,65 @@ public struct ProfileData: Codable, Equatable, Sendable {
     public var availability: WeeklyAvailability
     public var notificationHour: Int
     public var notificationMinute: Int
+    // Questionnaire initial (tous facultatifs)
+    public var knownMaxes: [String: Double]     // 1RM connu ou estimé par exercice (kg), sert à amorcer les charges
+    public var trainingYears: Double?           // ancienneté de pratique régulière
+    public var injuryHistory: [BodyRegion]      // zones fragiles (blessures passées) : prudence accrue
+    public var fiveKmMinutes: Double?           // temps sur 5 km (repère cardio)
+    public var maxPullUps: Int?
+    public var maxPushUps: Int?
+    /// La montre calcule et notifie la séance du matin elle-même (Apple Watch Ultra : sans iPhone).
+    public var watchFirstMorning: Bool
 
     public init(firstName: String = "", birthYear: Int = 1990, isMale: Bool = true, bodyMassKg: Double = 75, heightCm: Double = 178,
                 level: FitnessLevel = .intermediate, goals: [Goal] = [.firefighterReadiness, .generalFitness],
                 equipment: [Equipment] = [.bodyweight, .dumbbells, .pullupBar, .kettlebell],
                 sleepNeedHours: Double = 7.5, maxHROverride: Double? = nil, restingHROverride: Double? = nil,
                 firefighterMode: Bool = true, preferredCardio: [SportKind] = [.running, .cycling, .rowing],
-                availability: WeeklyAvailability = WeeklyAvailability(), notificationHour: Int = 7, notificationMinute: Int = 0) {
+                availability: WeeklyAvailability = WeeklyAvailability(), notificationHour: Int = 7, notificationMinute: Int = 0,
+                knownMaxes: [String: Double] = [:], trainingYears: Double? = nil, injuryHistory: [BodyRegion] = [],
+                fiveKmMinutes: Double? = nil, maxPullUps: Int? = nil, maxPushUps: Int? = nil, watchFirstMorning: Bool = true) {
         self.firstName = firstName; self.birthYear = birthYear; self.isMale = isMale; self.bodyMassKg = bodyMassKg
         self.heightCm = heightCm; self.level = level; self.goals = goals; self.equipment = equipment
         self.sleepNeedHours = sleepNeedHours; self.maxHROverride = maxHROverride; self.restingHROverride = restingHROverride
         self.firefighterMode = firefighterMode; self.preferredCardio = preferredCardio; self.availability = availability
         self.notificationHour = notificationHour; self.notificationMinute = notificationMinute
+        self.knownMaxes = knownMaxes; self.trainingYears = trainingYears; self.injuryHistory = injuryHistory
+        self.fiveKmMinutes = fiveKmMinutes; self.maxPullUps = maxPullUps; self.maxPushUps = maxPushUps
+        self.watchFirstMorning = watchFirstMorning
     }
+
+    /// Décodage tolérant : un profil enregistré par une version antérieure (champs absents) reste lisible.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ProfileData()
+        firstName = try c.decodeIfPresent(String.self, forKey: .firstName) ?? d.firstName
+        birthYear = try c.decodeIfPresent(Int.self, forKey: .birthYear) ?? d.birthYear
+        isMale = try c.decodeIfPresent(Bool.self, forKey: .isMale) ?? d.isMale
+        bodyMassKg = try c.decodeIfPresent(Double.self, forKey: .bodyMassKg) ?? d.bodyMassKg
+        heightCm = try c.decodeIfPresent(Double.self, forKey: .heightCm) ?? d.heightCm
+        level = try c.decodeIfPresent(FitnessLevel.self, forKey: .level) ?? d.level
+        goals = try c.decodeIfPresent([Goal].self, forKey: .goals) ?? d.goals
+        equipment = try c.decodeIfPresent([Equipment].self, forKey: .equipment) ?? d.equipment
+        sleepNeedHours = try c.decodeIfPresent(Double.self, forKey: .sleepNeedHours) ?? d.sleepNeedHours
+        maxHROverride = try c.decodeIfPresent(Double.self, forKey: .maxHROverride)
+        restingHROverride = try c.decodeIfPresent(Double.self, forKey: .restingHROverride)
+        firefighterMode = try c.decodeIfPresent(Bool.self, forKey: .firefighterMode) ?? d.firefighterMode
+        preferredCardio = try c.decodeIfPresent([SportKind].self, forKey: .preferredCardio) ?? d.preferredCardio
+        availability = try c.decodeIfPresent(WeeklyAvailability.self, forKey: .availability) ?? d.availability
+        notificationHour = try c.decodeIfPresent(Int.self, forKey: .notificationHour) ?? d.notificationHour
+        notificationMinute = try c.decodeIfPresent(Int.self, forKey: .notificationMinute) ?? d.notificationMinute
+        knownMaxes = try c.decodeIfPresent([String: Double].self, forKey: .knownMaxes) ?? [:]
+        trainingYears = try c.decodeIfPresent(Double.self, forKey: .trainingYears)
+        injuryHistory = try c.decodeIfPresent([BodyRegion].self, forKey: .injuryHistory) ?? []
+        fiveKmMinutes = try c.decodeIfPresent(Double.self, forKey: .fiveKmMinutes)
+        maxPullUps = try c.decodeIfPresent(Int.self, forKey: .maxPullUps)
+        maxPushUps = try c.decodeIfPresent(Int.self, forKey: .maxPushUps)
+        watchFirstMorning = try c.decodeIfPresent(Bool.self, forKey: .watchFirstMorning) ?? true
+    }
+
+    public var primaryGoal: Goal { goals.first ?? .generalFitness }
+    public func hasGoal(_ g: Goal) -> Bool { goals.contains(g) }
 
     public func age(at date: Date = Date()) -> Int {
         Calendar.current.component(.year, from: date) - birthYear

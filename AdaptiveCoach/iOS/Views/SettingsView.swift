@@ -12,17 +12,23 @@ struct SettingsView: View {
                 GoalsFields()
                 EquipmentFields()
                 AvailabilityFields()
-                Section("Notification du matin") {
-                    DatePicker("Heure de secours", selection: notificationTime, displayedComponents: .hourAndMinute)
-                    Text("Dès que la montre a synchronisé votre nuit et qu'iOS réveille l'app, la notification personnalisée est envoyée. Si iOS ne le fait pas à temps, un rappel arrive à cette heure ; le touchez pour calculer la séance.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                ExperienceFields()
+                WatchModeFields()
                 Section("Apple Watch") {
                     Toggle("Programmer le cardio dans l'app Exercice", isOn: Binding(
                         get: { model.profileEntity.autoScheduleWorkoutKit },
                         set: { model.profileEntity.autoScheduleWorkoutKit = $0; try? model.context.save() }))
                     Text("Les séances de course, vélo, rameur et escaliers sont envoyées via WorkoutKit avec leurs zones cardiaques. La musculation se suit dans l'app Adaptive Coach de la montre.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Historique Apple Santé") {
+                    Button(model.isImportingHistory ? "Import en cours…" : "Réimporter 12 mois d'historique") {
+                        Task { await model.importHistory() }
+                    }
+                    .disabled(model.isImportingHistory)
+                    if let h = model.historySummary {
+                        ForEach(h.lines, id: \.self) { Text($0).font(.caption) }
+                    }
                 }
                 Section("Autorisations") {
                     Button("Apple Santé") { Task { try? await HealthKitService.shared.requestAuthorization(); await model.refresh(force: true) } }
@@ -31,7 +37,7 @@ struct SettingsView: View {
                     if let status { Text(status).font(.caption) }
                 }
                 Section {
-                    Text("Toutes les données de santé sont lues et traitées sur l'iPhone. Aucune donnée n'est envoyée à un serveur ou à un service d'IA. La base locale est chiffrée par iOS et la synchronisation iCloud est désactivée. Seule la montre reçoit votre séance, par la liaison directe iPhone–montre.")
+                    Text("Toutes les données de santé sont lues et traitées sur l'iPhone. Aucune donnée n'est envoyée à un serveur ou à un service d'IA. La base locale est chiffrée par iOS et la synchronisation iCloud est désactivée. La montre reçoit uniquement, par la liaison directe chiffrée iPhone–montre, le contexte nécessaire pour calculer seule votre séance du matin (profil, 90 jours de mesures et de séances).")
                         .font(.footnote)
                     Button("Exporter mes données (JSON)") { exportURL = model.exportJSON() }
                     if let exportURL { ShareLink("Partager l'export", item: exportURL) }
@@ -47,14 +53,6 @@ struct SettingsView: View {
         }
     }
 
-    var notificationTime: Binding<Date> {
-        Binding(get: {
-            Calendar.current.date(bySettingHour: model.profile.notificationHour, minute: model.profile.notificationMinute, second: 0, of: Date()) ?? Date()
-        }, set: { d in
-            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-            model.updateProfile { $0.notificationHour = c.hour ?? 7; $0.notificationMinute = c.minute ?? 0 }
-        })
-    }
 }
 
 // MARK: - Sections réutilisées par l'accueil

@@ -11,13 +11,14 @@ public struct CoachContext: Sendable {
     public var setHistory: [SetLog]
     public var doneSlotsThisWeek: [SlotCategory]
     public var forcedKind: SessionKind?        // choix manuel de l'utilisateur (alternative)
+    public var adaptation: AdaptationState?    // bilan hebdomadaire / mensuel
 
     public init(now: Date, report: ReadinessReport, profile: ProfileData, programStart: Date, checkIn: CheckInData?,
                 shifts: [ShiftData], workouts: [WorkoutRecord], setHistory: [SetLog], doneSlotsThisWeek: [SlotCategory],
-                forcedKind: SessionKind? = nil) {
+                forcedKind: SessionKind? = nil, adaptation: AdaptationState? = nil) {
         self.now = now; self.report = report; self.profile = profile; self.programStart = programStart; self.checkIn = checkIn
         self.shifts = shifts; self.workouts = workouts; self.setHistory = setHistory; self.doneSlotsThisWeek = doneSlotsThisWeek
-        self.forcedKind = forcedKind
+        self.forcedKind = forcedKind; self.adaptation = adaptation
     }
 }
 
@@ -29,11 +30,14 @@ public enum CoachEngine {
         let rec = ctx.report.recovery
         let score = rec.score
         let band = rec.band
-        let position = ProgramEngine.position(start: ctx.programStart, on: day, calendar: calendar)
+        var position = ProgramEngine.position(start: ctx.programStart, on: day, calendar: calendar)
+        let adapt = ctx.adaptation
+        if adapt?.forceDeload == true && !position.isDeload { position.deloadOverride = true }
         let pains = ctx.checkIn?.pains ?? []
         let zones = HeartRateZones(rest: ctx.report.restingHRUsed, max: ctx.report.maxHRUsed)
         let builder = SessionBuilder(profile: ctx.profile, position: position, setHistory: ctx.setHistory, pains: pains,
-                                     zones: zones, now: ctx.now, calendar: calendar)
+                                     zones: zones, now: ctx.now, calendar: calendar, emphasis: adapt?.emphasis,
+                                     stalledExerciseIDs: Set(adapt?.stalledExerciseIDs ?? []))
         let weekday = calendar.component(.weekday, from: day)
         let available = ctx.checkIn?.availableMinutes ?? ctx.profile.availability.minutes(for: weekday)
 
@@ -47,6 +51,13 @@ public enum CoachEngine {
         if let sleep = rec.sleep.duration { reasons.append("Sommeil : \(Formatting.hours(sleep)).") }
         if let t = rec.hrvTrendText { reasons.append(t) }
         reasons.append(position.label + ".")
+        if let a = adapt, a.verdict != .maintain || a.emphasis != nil || a.overtraining.level > 0 {
+            reasons.append(a.summary)
+            reasons.append(contentsOf: a.reasons.prefix(2))
+        }
+        if let a = adapt, a.overtraining.level >= 2 {
+            cautions.append("Signaux de fatigue accumulée : " + a.overtraining.signals.joined(separator: " ") + " Si la fatigue persiste malgré l'allègement, parlez-en à un médecin.")
+        }
         if rec.confidence == .low {
             cautions.append("Données insuffisantes ou incomplètes : la recommandation est volontairement prudente. Portez la montre la nuit et remplissez le bilan du matin.")
         }
@@ -59,8 +70,14 @@ public enum CoachEngine {
         let postNight = ctx.shifts.first { $0.type.includesNight && $0.end > dayStart.addingTimeInterval(-6 * 3600) && $0.end <= dayStart.addingTimeInterval(14 * 3600) && $0.start < dayStart }
         let shiftTomorrow = ctx.shifts.first { $0.start >= dayEnd && $0.start < dayEnd.addingTimeInterval(24 * 3600) }
 
-        func make(_ kind: SessionKind, mod: Modulation, title: String? = nil, extraReasons: [String] = [], minutesCap: Int? = nil) -> SessionPlan {
+        func make(_ kind: SessionKind, mod baseMod: Modulation, title: String? = nil, extraReasons: [String] = [], minutesCap: Int? = nil) -> SessionPlan {
             let minutes = max(15, min(available > 0 ? available : 30, minutesCap ?? 999))
+            var mod = baseMod
+            if let a = adapt {
+                // Le bilan ne gonfle jamais une semaine allégée ; il peut toujours alléger.
+                if a.volumeFactor < 1 || !position.isDeload { mod.volumeFactor *= a.volumeFactor }
+                if let cap = a.maxZoneCap { mod.maxZone = min(mod.maxZone, cap) }
+            }
             var plan = build(kind: kind, builder: builder, mod: mod, minutes: minutes, profile: ctx.profile, day: day)
             plan.reasons = reasons + extraReasons + (mod.note.map { [$0] } ?? [])
             plan.cautions = cautions
@@ -135,7 +152,7 @@ public enum CoachEngine {
         }
 
         // 6. Choix du créneau du programme
-        let template = ProgramEngine.weeklyTemplate(profile: ctx.profile)
+        let template = ProgramEngine.weeklyTemplate(profile: ctx.profile, emphasis: adapt?.emphasis)
         let remaining = ProgramEngine.remainingSlots(template: template, doneThisWeek: ctx.doneSlotsThisWeek)
         let mod = modulation(for: band, acwr: ctx.report.load.acwr)
         let lastUse = LoadEngine.lastHardUse(workouts: ctx.workouts, sets: ctx.setHistory, library: ExerciseLibrary.byID)

@@ -1,7 +1,10 @@
 import SwiftUI
 import WidgetKit
+#if os(watchOS)
+import RelevanceKit
+#endif
 
-// Widget partagé : écran d'accueil / verrouillé (iPhone) et complications (Apple Watch).
+// Widget partagé : écran d'accueil / verrouillé (iPhone), complications et Smart Stack (Apple Watch).
 
 struct CoachEntry: TimelineEntry {
     let date: Date
@@ -20,6 +23,23 @@ struct CoachProvider: TimelineProvider {
         // L'app recharge les widgets à chaque nouveau calcul ; actualisation de sécurité toutes les heures.
         completion(Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(3600))))
     }
+
+    #if os(watchOS)
+    /// Smart Stack (watchOS 26, RelevanceKit) : le widget est mis en avant le matin, au moment du bilan de récupération.
+    /// Le système reste seul juge de l'affichage : c'est une indication, pas une garantie.
+    func relevance() async -> WidgetRelevance<Void> {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        var attributes: [WidgetRelevanceAttribute<Void>] = []
+        for offset in 0..<2 {
+            guard let day = cal.date(byAdding: .day, value: offset, to: today),
+                  let start = cal.date(bySettingHour: 5, minute: 0, second: 0, of: day),
+                  let end = cal.date(bySettingHour: 10, minute: 30, second: 0, of: day) else { continue }
+            attributes.append(WidgetRelevanceAttribute(context: .date(interval: DateInterval(start: start, end: end), kind: .default)))
+        }
+        return WidgetRelevance(attributes)
+    }
+    #endif
 }
 
 struct CoachWidgetView: View {
@@ -41,64 +61,76 @@ struct CoachWidgetView: View {
         switch family {
         case .accessoryCircular:
             Gauge(value: Double(score ?? 0), in: 0...100) {
-                Image(systemName: "heart.fill")
+                Image(systemName: "bolt.heart.fill")
             } currentValueLabel: {
                 Text(score.map(String.init) ?? "—").monospacedDigit()
             }
             .gaugeStyle(.accessoryCircular)
-            .tint(color)
+            .tint(Gradient(colors: [Theme.recoveryVeryLow, Theme.recoveryMid, Theme.recoveryHigh]))
         case .accessoryInline:
             Text("Récup. \(score.map(String.init) ?? "—") · \(plan?.title ?? "—")")
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Image(systemName: "heart.fill").foregroundStyle(color)
-                    Text("Récup. \(score.map(String.init) ?? "—")").font(.headline).monospacedDigit()
+            HStack(spacing: 8) {
+                Gauge(value: Double(score ?? 0), in: 0...100) {
+                    EmptyView()
+                } currentValueLabel: {
+                    Text(score.map(String.init) ?? "—").monospacedDigit()
                 }
-                Text(plan?.title ?? "Séance à calculer").font(.caption).lineLimit(1)
-                if let p = plan, !p.isRest {
-                    Text("\(p.durationMinutes) min · \(p.intensity.label)").font(.caption2).foregroundStyle(.secondary)
+                .gaugeStyle(.accessoryCircularCapacity)
+                .tint(color)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.snapshot?.recoveryLabel ?? "Récupération").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(plan?.title ?? "Séance à calculer").font(.headline).lineLimit(1).widgetAccentable()
+                    if let p = plan, !p.isRest {
+                        Text("\(p.durationMinutes) min · \(p.intensity.label)").font(.caption2).foregroundStyle(Theme.accent)
+                    }
                 }
+                Spacer(minLength: 0)
             }
-            .widgetAccentable()
         #if os(watchOS)
         case .accessoryCorner:
-            Text(score.map(String.init) ?? "—")
-                .font(.title3.monospacedDigit())
+            Image(systemName: "bolt.heart.fill")
+                .font(.title3)
+                .foregroundStyle(color)
                 .widgetLabel {
-                    Gauge(value: Double(score ?? 0), in: 0...100) { Text("Récup.") }
-                        .tint(color)
+                    Gauge(value: Double(score ?? 0), in: 0...100) { Text("Récup.") } currentValueLabel: {
+                        Text(score.map(String.init) ?? "—")
+                    }
+                    .tint(color)
                 }
         #endif
         #if os(iOS)
         case .systemMedium:
             HStack(spacing: 14) {
-                ScoreRing(value: score, color: color, lineWidth: 9, label: "Récup.")
-                    .frame(width: 92, height: 92)
+                ScoreRing(value: score, color: color, lineWidth: 10, label: "Récup.")
+                    .frame(width: 96, height: 96)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.snapshot?.recoveryLabel ?? "Analyse en attente").font(.caption.weight(.semibold)).lineLimit(1)
+                    Text((entry.snapshot?.recoveryLabel ?? "Analyse en attente").uppercased())
+                        .font(.caption2.weight(.bold)).foregroundStyle(color).lineLimit(1)
                     if let p = plan {
-                        Label(p.title, systemImage: p.kind.sport.symbol).font(.subheadline.bold()).lineLimit(2)
+                        Text(p.title).font(.headline).foregroundStyle(.white).lineLimit(2)
                         if !p.isRest {
-                            Text("\(p.durationMinutes) min · \(p.intensity.label) · RPE \(p.targetRPE)").font(.caption).foregroundStyle(.secondary)
+                            Text("\(p.durationMinutes) min · \(p.intensity.label) · RPE \(p.targetRPE)")
+                                .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                         }
-                        Text(p.headline).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        Text(p.headline).font(.caption2).foregroundStyle(Theme.textSecondary).lineLimit(2)
                     }
-                    HStack {
-                        if let e = entry.snapshot?.energy { Text("Énergie \(e)").foregroundStyle(Theme.energy) }
-                        if let f = entry.snapshot?.fatigue { Text("Fatigue \(f)").foregroundStyle(Theme.fatigue) }
+                    HStack(spacing: 10) {
+                        if let e = entry.snapshot?.energy { Label("\(e)", systemImage: "bolt.fill").foregroundStyle(Theme.energy) }
+                        if let f = entry.snapshot?.fatigue { Label("\(f)", systemImage: "flame.fill").foregroundStyle(Theme.fatigue) }
                     }
-                    .font(.caption2)
+                    .font(.caption2.weight(.semibold))
                 }
                 Spacer(minLength: 0)
             }
         #endif
         default:
             VStack(spacing: 6) {
-                ScoreRing(value: score, color: color, lineWidth: 8)
-                    .frame(width: 70, height: 70)
-                Text(plan?.title ?? "—").font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
-                if let p = plan, !p.isRest { Text("\(p.durationMinutes) min").font(.caption2).foregroundStyle(.secondary) }
+                ScoreRing(value: score, color: color, lineWidth: 9)
+                    .frame(width: 74, height: 74)
+                Text(plan?.title ?? "—").font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    .lineLimit(2).multilineTextAlignment(.center)
+                if let p = plan, !p.isRest { Text("\(p.durationMinutes) min").font(.caption2).foregroundStyle(Theme.accent) }
             }
         }
     }
@@ -118,10 +150,32 @@ struct CoachWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: CoachProvider()) { entry in
             CoachWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(for: .widget) {
+                    #if os(iOS)
+                    LinearGradient(colors: [Color(white: 0.09), .black], startPoint: .top, endPoint: .bottom)
+                    #else
+                    Color.black
+                    #endif
+                }
         }
         .configurationDisplayName("Récupération et séance")
         .description("Votre score de récupération et la séance du jour.")
         .supportedFamilies(families)
+    }
+}
+
+/// Contrôle « Séance du jour » : Centre de contrôle (iPhone et montre), Smart Stack,
+/// et bouton Action de l'Apple Watch Ultra (watchOS 26).
+struct StartSessionControl: ControlWidget {
+    static let kind = "fr.yannouh.adaptivecoach.control.today"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenTodaySessionIntent()) {
+                Label("Séance du jour", systemImage: "bolt.heart.fill")
+            }
+        }
+        .displayName("Séance du jour")
+        .description("Ouvre la séance recommandée par Adaptive Coach.")
     }
 }

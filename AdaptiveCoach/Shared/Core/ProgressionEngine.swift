@@ -67,7 +67,8 @@ public enum ProgressionEngine {
     /// - une série sous le bas de la fourchette → −5 % ;
     /// - sinon charge conservée (on cherche à gagner des répétitions).
     public static func recommend(exercise: Exercise, repsMin: Int, repsMax: Int, targetRIR: Int, history: [SetLog],
-                                 readinessFactor: Double, now: Date, calendar: Calendar = .current) -> LoadRecommendation {
+                                 readinessFactor: Double, now: Date, calendar: Calendar = .current,
+                                 knownE1RM: Double? = nil) -> LoadRecommendation {
         guard exercise.usesExternalLoad else {
             let last = sessions(for: exercise.id, in: history, calendar: calendar).last
             if let s = last, let best = s.sets.map(\.reps).max(), !exercise.isTimed {
@@ -77,6 +78,12 @@ public enum ProgressionEngine {
         }
         let past = sessions(for: exercise.id, in: history, calendar: calendar)
         guard let last = past.last else {
+            if let max = knownE1RM, max > 0 {
+                // Amorçage par le questionnaire : 1RM déclaré minoré de 10 % (prudence), puis ajusté dès la première séance.
+                let load = loadFor(e1rm: max * 0.9, reps: repsMax, rir: targetRIR) * min(1, readinessFactor)
+                return LoadRecommendation(load: roundLoad(load, increment: exercise.loadIncrement),
+                                          note: "Première séance : charge calculée depuis votre 1RM déclaré (\(Formatting.kg(max))), volontairement prudente. Ajustez si la dernière série est trop facile.")
+            }
             return LoadRecommendation(load: nil, note: "Charge de découverte : choisissez une charge permettant \(repsMax) répétitions en gardant 3 en réserve. Notez-la, l'app ajustera ensuite.")
         }
         let work = last.sets.filter { $0.load > 0 }

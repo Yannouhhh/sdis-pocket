@@ -15,6 +15,7 @@ struct AdaptiveCoachApp: App {
             RootView()
                 .environmentObject(model)
                 .tint(Theme.accent)
+                .preferredColorScheme(.dark)
                 .onOpenURL { url in
                     // adaptivecoach://start — ouvert par l'App Intent « Démarrer la séance ».
                     if url.host == "start", let p = model.plan, !p.isRest { model.activeSession = p }
@@ -36,6 +37,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         NotificationService.registerCategories()
         // Les requêtes d'observation HealthKit doivent être (ré)installées à chaque lancement, y compris en arrière-plan.
         HealthObserver.shared.start()
+        // Contrôle « Séance du jour » (Centre de contrôle) : ouvre le détail de la séance.
+        IntentRouter.openToday = { AppModel.shared.showPlanDetail = true }
         return true
     }
 

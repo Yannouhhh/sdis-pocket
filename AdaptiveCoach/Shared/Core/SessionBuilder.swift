@@ -34,12 +34,24 @@ public struct SessionBuilder {
     public var zones: HeartRateZones
     public var now: Date
     public var calendar: Calendar
+    /// Accent du mois (AdaptationEngine) ; à défaut, objectif principal du profil.
+    public var emphasis: Goal?
+    /// Exercices en stagnation : une variante est proposée pour relancer la progression.
+    public var stalledExerciseIDs: Set<String>
 
     public init(profile: ProfileData, position: ProgramPosition, setHistory: [SetLog], pains: [PainReport], zones: HeartRateZones,
-                now: Date, calendar: Calendar = .current) {
+                now: Date, calendar: Calendar = .current, emphasis: Goal? = nil, stalledExerciseIDs: Set<String> = []) {
         self.profile = profile; self.position = position; self.setHistory = setHistory; self.pains = pains
         self.zones = zones; self.now = now; self.calendar = calendar
+        self.emphasis = emphasis; self.stalledExerciseIDs = stalledExerciseIDs
     }
+
+    /// Les prescriptions de musculation suivent l'objectif principal (ou l'accent s'il concerne la musculation).
+    var focus: Goal {
+        if let e = emphasis, e == .strength || e == .hypertrophy { return e }
+        return profile.primaryGoal
+    }
+    var vo2Focus: Bool { emphasis == .vo2max || profile.primaryGoal == .vo2max }
 
     var equipment: Set<Equipment> { Set(profile.equipment) }
 
@@ -49,13 +61,25 @@ public struct SessionBuilder {
 
     func prescription(compound: Bool, mod: Modulation) -> Prescription {
         var p: Prescription
-        switch (position.block, compound) {
-        case (.foundation, true): p = Prescription(sets: 3, repsMin: 8, repsMax: 12, rir: 3, rest: 120)
-        case (.foundation, false): p = Prescription(sets: 2, repsMin: 10, repsMax: 15, rir: 3, rest: 75)
-        case (.development, true): p = Prescription(sets: 4, repsMin: 6, repsMax: 8, rir: 2, rest: 150)
-        case (.development, false): p = Prescription(sets: 3, repsMin: 8, repsMax: 12, rir: 2, rest: 90)
-        case (.intensification, true): p = Prescription(sets: 4, repsMin: 4, repsMax: 6, rir: 2, rest: 180)
-        case (.intensification, false): p = Prescription(sets: 3, repsMin: 8, repsMax: 10, rir: 2, rest: 90)
+        switch (focus, position.block, compound) {
+        // Hypertrophie : 6–15 reps proches de l'échec (RIR 1–3), volume élevé, repos 1–2,5 min.
+        case (.hypertrophy, .foundation, true): p = Prescription(sets: 3, repsMin: 10, repsMax: 15, rir: 3, rest: 90)
+        case (.hypertrophy, .foundation, false): p = Prescription(sets: 3, repsMin: 12, repsMax: 15, rir: 2, rest: 60)
+        case (.hypertrophy, .development, true): p = Prescription(sets: 4, repsMin: 8, repsMax: 12, rir: 2, rest: 120)
+        case (.hypertrophy, .development, false): p = Prescription(sets: 3, repsMin: 10, repsMax: 15, rir: 1, rest: 75)
+        case (.hypertrophy, .intensification, true): p = Prescription(sets: 4, repsMin: 6, repsMax: 10, rir: 1, rest: 150)
+        case (.hypertrophy, .intensification, false): p = Prescription(sets: 4, repsMin: 8, repsMax: 12, rir: 1, rest: 75)
+        // Force maximale : charges lourdes, peu de répétitions, repos longs.
+        case (.strength, .foundation, true): p = Prescription(sets: 4, repsMin: 5, repsMax: 8, rir: 3, rest: 150)
+        case (.strength, .development, true): p = Prescription(sets: 5, repsMin: 4, repsMax: 6, rir: 2, rest: 180)
+        case (.strength, .intensification, true): p = Prescription(sets: 5, repsMin: 2, repsMax: 4, rir: 2, rest: 210)
+        // Profil général / opérationnel
+        case (_, .foundation, true): p = Prescription(sets: 3, repsMin: 8, repsMax: 12, rir: 3, rest: 120)
+        case (_, .foundation, false): p = Prescription(sets: 2, repsMin: 10, repsMax: 15, rir: 3, rest: 75)
+        case (_, .development, true): p = Prescription(sets: 4, repsMin: 6, repsMax: 8, rir: 2, rest: 150)
+        case (_, .development, false): p = Prescription(sets: 3, repsMin: 8, repsMax: 12, rir: 2, rest: 90)
+        case (_, .intensification, true): p = Prescription(sets: 4, repsMin: 4, repsMax: 6, rir: 2, rest: 180)
+        case (_, .intensification, false): p = Prescription(sets: 3, repsMin: 8, repsMax: 10, rir: 2, rest: 90)
         }
         // Progression intra-bloc : RIR qui diminue, +1 série en semaine 3, semaine 4 allégée.
         switch position.weekInBlock {
@@ -84,14 +108,18 @@ public struct SessionBuilder {
         c.sort { ($0.usesExternalLoad ? 0 : 1, -$0.difficulty, $0.id) < ($1.usesExternalLoad ? 0 : 1, -$1.difficulty, $1.id) }
         let rotation = position.block.rawValue + position.cycle * 3
         let pool = Array(c.prefix(3))
-        return pool[rotation % pool.count]
+        var index = rotation % pool.count
+        // Stagnation sur 3 séances : on change de variante pour relancer la progression.
+        if stalledExerciseIDs.contains(pool[index].id), pool.count > 1 { index = (index + 1) % pool.count }
+        return pool[index]
     }
 
     func block(_ e: Exercise, order: Int, compound: Bool, mod: Modulation) -> StrengthBlock {
         let p = prescription(compound: compound, mod: mod)
         let readinessFactor = mod.loadFactor * (position.isDeload ? 0.9 : 1)
         let rec = ProgressionEngine.recommend(exercise: e, repsMin: p.repsMin, repsMax: p.repsMax, targetRIR: p.rir,
-                                              history: setHistory, readinessFactor: readinessFactor, now: now, calendar: calendar)
+                                              history: setHistory, readinessFactor: readinessFactor, now: now, calendar: calendar,
+                                              knownE1RM: profile.knownMaxes[e.id])
         var duration: Int? = nil
         var repsMin = p.repsMin, repsMax = p.repsMax
         var rest = p.rest
@@ -225,15 +253,23 @@ public struct SessionBuilder {
             case .development: reps = 5; work = 3; rec = 2; zone = 4
             case .intensification: reps = 10; work = 1; rec = 1; zone = 5
             }
+            var label = "Effort zone \(zone)"
+            if vo2Focus && position.block != .foundation {
+                // Intervalles longs à 90–95 % FCmax (protocole « 4 × 4 » de Helgerud et al., 2007) puis 3 min.
+                if position.block == .development { reps = 4; work = 4; rec = 3; zone = 4; label = "4 min à 90–95 % FCmax (méthode 4 × 4)" }
+                else { reps = 5; work = 3; rec = 2; zone = 5; label = "3 min très dur (VO2 max)" }
+            }
             if position.weekInBlock == 2 { reps += 1 }
-            if position.weekInBlock == 3 { reps += 2 }
-            if deload { reps = max(2, reps / 2); zone = max(3, zone - 1) }
+            if position.weekInBlock == 3 { reps += vo2Focus ? 1 : 2 }
+            let plannedZone = zone
+            if deload { reps = max(2, reps / 2); zone = max(3, zone - 1); label = "Effort zone \(zone) (semaine allégée)" }
             if profile.level == .beginner { reps = max(2, reps - 1) }
             reps = max(2, Int((Double(reps) * mod.volumeFactor).rounded()))
             zone = min(zone, mod.maxZone)
+            if zone != plannedZone && !deload { label = "Effort zone \(zone) (intensité plafonnée aujourd'hui)" }
             let wu = step(0, .warmup, 12, zone: 1, "Échauffement progressif + 3 accélérations")
             let cd = step(3, .cooldown, 8, zone: 1, "Retour au calme")
-            var plan = CardioPlan(sport: sport, warmup: wu, intervals: [step(1, .work, work, zone: zone, "Effort zone \(zone)"),
+            var plan = CardioPlan(sport: sport, warmup: wu, intervals: [step(1, .work, work, zone: zone, label),
                                                                         step(2, .recovery, rec, zone: 1, "Récupération active")],
                                   repeats: reps, cooldown: cd)
             while plan.totalMinutes > Double(availableMinutes), plan.repeats > 2 { plan.repeats -= 1 }

@@ -21,6 +21,10 @@ final class AppModel: ObservableObject {
     @Published var activeSession: SessionPlan?        // séance en cours sur iPhone
     @Published var showPlanDetail = false
     @Published var errorMessage: String?
+    @Published private(set) var adaptation: AdaptationState?
+    @Published private(set) var historySummary: HistorySummary?
+    @Published private(set) var isImportingHistory = false
+    private(set) var adaptationInput: AdaptationInput?
 
     private var refreshTask: Task<Void, Never>?
 
@@ -36,7 +40,10 @@ final class AppModel: ObservableObject {
             profileEntity = p
         }
         ConnectivityService.shared.onCompletedSession = { [weak self] s in self?.recordCompleted(s) }
-        ConnectivityService.shared.onSnapshotRequest = { [weak self] in self?.pushSnapshot() }
+        ConnectivityService.shared.onSnapshotRequest = { [weak self] in self?.pushSnapshot(); self?.sendBundleToWatch() }
+        ConnectivityService.shared.onCheckIn = { [weak self] c in self?.saveCheckIn(c) }
+        ConnectivityService.shared.onWatchSnapshot = { [weak self] s in self?.adoptWatchSnapshot(s) }
+        if let d = UserDefaults.standard.data(forKey: "historySummary") { historySummary = try? JSONDecoder().decode(HistorySummary.self, from: d) }
         ConnectivityService.shared.activate()
         if let cached = SnapshotStore.load(), Calendar.current.isDateInToday(cached.generatedAt) { plan = cached.plan }
     }
@@ -210,6 +217,13 @@ final class AppModel: ObservableObject {
         let r = ReadinessEngine.evaluate(input)
         report = r
 
+        // Bilans hebdomadaire et mensuel → ajustements automatiques du programme.
+        let scores = Dictionary(dailyReports.compactMap { e in e.recovery.map { (e.day, $0) } }, uniquingKeysWith: { a, _ in a })
+        let adaptInput = AdaptationInput(now: now, profile: profile, workouts: all, sets: allSets, metrics: m, recoveryScores: scores,
+                                         maxHR: r.maxHRUsed, restingHR: r.restingHRUsed)
+        adaptationInput = adaptInput
+        adaptation = AdaptationEngine.state(adaptInput)
+
         let entity = reportEntity(for: now)
         entity.recovery = r.recovery.score
         entity.energy = r.energy.current
@@ -231,6 +245,7 @@ final class AppModel: ObservableObject {
         }
         try? context.save()
         apply(plan: newPlan, lock: false)
+        sendBundleToWatch()
         await handleMorningNotification(report: r, now: now, fromBackground: fromBackground)
     }
 
@@ -241,7 +256,8 @@ final class AppModel: ObservableObject {
         // Les séances d'aujourd'hui comptent comme faites (la recommandation du jour reste alors visible mais « réalisée »).
         let done = workouts.filter { $0.start >= monday && $0.start < today }.compactMap(ProgramEngine.slot(for:))
         return CoachContext(now: now, report: r, profile: profile, programStart: profileEntity.programStart, checkIn: todayCheckIn(),
-                            shifts: shifts, workouts: workouts, setHistory: allSets, doneSlotsThisWeek: done, forcedKind: forced)
+                            shifts: shifts, workouts: workouts, setHistory: allSets, doneSlotsThisWeek: done, forcedKind: forced,
+                            adaptation: adaptation)
     }
 
     private func apply(plan p: SessionPlan, lock: Bool) {
@@ -257,10 +273,79 @@ final class AppModel: ObservableObject {
     }
 
     var snapshot: CoachSnapshot {
-        let next = upcomingShifts.first
-        return CoachSnapshot(generatedAt: Date(), recoveryScore: report?.recovery.score, recoveryLabel: report?.recovery.band?.label ?? "Analyse en attente",
-                             energy: report?.energy.current, fatigue: report?.fatigue.score, confidence: report?.recovery.confidence ?? .low,
-                             plan: plan, nextShift: next?.start, nextShiftLabel: next?.type.label)
+        CoachSnapshot.make(report: report, plan: plan, shifts: upcomingShifts, adaptation: adaptation, now: Date(), onWatch: false)
+    }
+
+    // MARK: Apple Watch autonome
+
+    /// Paquet de contexte : la montre calcule ensuite seule la séance du matin avec ses propres mesures de la nuit.
+    func sendBundleToWatch() {
+        let now = Date()
+        let from = now.addingTimeInterval(-120 * 86400)
+        let scores = Dictionary(dailyReports.filter { $0.day >= from }.compactMap { e in e.recovery.map { (e.day, $0) } },
+                                uniquingKeysWith: { a, _ in a })
+        let todayEntity = reportEntity(for: now)
+        let bundle = CoachBundle(generatedAt: now, profile: profile, programStart: profileEntity.programStart, shifts: shifts,
+                                 metrics: metrics, workouts: workouts, sets: allSets.filter { $0.date >= from },
+                                 checkIns: todayCheckIn().map { [$0] } ?? [], recoveryScores: scores, adaptation: adaptation,
+                                 lockedPlan: todayEntity.planLocked ? todayEntity.plan : nil)
+        ConnectivityService.shared.send(bundle: bundle)
+    }
+
+    /// La montre a calculé et notifié la séance du matin : l'iPhone l'adopte (même séance partout) et ne notifie pas une seconde fois.
+    func adoptWatchSnapshot(_ s: CoachSnapshot) {
+        guard let p = s.plan, Calendar.current.isDateInToday(p.date) else { return }
+        UserDefaults.standard.set(Date(), forKey: "morningPosted")
+        NotificationService.cancelMorning(day: Calendar.current.startOfDay(for: Date()))
+        let e = reportEntity(for: p.date)
+        guard !e.planLocked else { return }
+        e.plan = p
+        try? context.save()
+        plan = p
+        SnapshotStore.save(snapshot)
+    }
+
+    // MARK: Import de l'historique Apple Santé
+
+    /// Lit jusqu'à 365 jours d'historique pour personnaliser le profil dès la première utilisation.
+    @discardableResult
+    func importHistory(days: Int = 365) async -> HistorySummary {
+        isImportingHistory = true
+        defer { isImportingHistory = false }
+        let now = Date()
+        let hk = HealthKitService.shared
+        let m = await hk.dailyMetrics(days: days, now: now)
+        let w = await hk.workouts(days: days, now: now)
+        let summary = HistoryInsights.analyze(metrics: m, workouts: w, profile: profile, now: now)
+        historySummary = summary
+        UserDefaults.standard.set(try? JSONEncoder().encode(summary), forKey: "historySummary")
+        return summary
+    }
+
+    /// Applique les suggestions de l'import (niveau, sports cardio préférés) : modifiables ensuite.
+    func applyHistorySuggestions(_ s: HistorySummary) {
+        updateProfile { p in
+            p.level = s.suggestedLevel
+            let cardio = s.suggestedCardio.filter { [.running, .cycling, .rowing].contains($0) }
+            if !cardio.isEmpty { p.preferredCardio = cardio }
+        }
+    }
+
+    // MARK: Bilans
+
+    func weeklyReviews(count: Int = 6) -> [WeeklyReview] {
+        guard let input = adaptationInput else { return [] }
+        let monday = ProgramEngine.mondayOfWeek(Date())
+        return (0..<count).compactMap { k in
+            Calendar.current.date(byAdding: .day, value: -7 * k, to: monday).map { AdaptationEngine.weeklyReview(weekStart: $0, input: input) }
+        }
+    }
+
+    func monthlyReviews(count: Int = 3) -> [MonthlyReview] {
+        guard let input = adaptationInput else { return [] }
+        return (0..<count).compactMap { k in
+            Calendar.current.date(byAdding: .month, value: -k, to: Date()).map { AdaptationEngine.monthlyReview(monthContaining: $0, input: input) }
+        }
     }
 
     func pushSnapshot() {
@@ -277,6 +362,15 @@ final class AppModel: ObservableObject {
         let key = "morningPosted"
         let posted = UserDefaults.standard.object(forKey: key) as? Date
         let alreadyPosted = posted.map { cal.isDate($0, inSameDayAs: now) } ?? false
+        // Mode « montre d'abord » (Apple Watch Ultra) : la montre calcule et notifie elle-même ; l'iPhone se tait
+        // pour éviter les doublons (iOS relaie sinon ses notifications sur la montre).
+        if profile.watchFirstMorning {
+            if let tomorrow = cal.date(byAdding: .day, value: 1, to: today) {
+                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [NotificationService.morningID(for: tomorrow)])
+            }
+            BackgroundTasks.scheduleNextRefresh(profile: profile)
+            return
+        }
         // Nuit enregistrée et réveil effectif : la montre a synchronisé un sommeil qui se termine aujourd'hui.
         let hasNight = r.today.sleepEnd.map { cal.isDate($0, inSameDayAs: now) && $0 <= now } ?? false
         let hour = cal.component(.hour, from: now)
@@ -302,7 +396,7 @@ final class AppModel: ObservableObject {
     func projectedLabel(for day: Date) -> String? {
         let byDay = Dictionary(grouping: workouts.filter { $0.start >= ProgramEngine.mondayOfWeek(day) }) { Calendar.current.startOfDay(for: $0.start) }
             .mapValues { $0.compactMap(ProgramEngine.slot(for:)) }
-        let proj = ProgramEngine.projectWeek(containing: day, profile: profile, doneByDay: byDay, shifts: shifts)
+        let proj = ProgramEngine.projectWeek(containing: day, profile: profile, doneByDay: byDay, shifts: shifts, emphasis: adaptation?.emphasis)
         guard let d = proj.first(where: { Calendar.current.isDate($0.date, inSameDayAs: day) }) else { return nil }
         if let s = d.shift { return s.label }
         return d.slot?.label

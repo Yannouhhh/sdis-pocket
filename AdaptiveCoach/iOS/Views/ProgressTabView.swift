@@ -10,6 +10,7 @@ struct ProgressTabView: View {
             VStack(spacing: 0) {
                 Picker("Vue", selection: $tab) {
                     Text("Tendances").tag(0)
+                    Text("Bilans").tag(3)
                     Text("Records").tag(1)
                     Text("Historique").tag(2)
                 }
@@ -18,6 +19,7 @@ struct ProgressTabView: View {
                 switch tab {
                 case 0: TrendsView()
                 case 1: RecordsView()
+                case 3: ReviewsView()
                 default: HistoryView()
                 }
             }

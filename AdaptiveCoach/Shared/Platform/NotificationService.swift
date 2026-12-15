@@ -63,7 +63,6 @@ enum NotificationService {
         return c
     }
 
-    #if os(iOS)
     /// Publie immédiatement la notification du matin (remplace la notification de secours du jour, même identifiant).
     static func postMorning(_ snapshot: CoachSnapshot, day: Date) async {
         let req = UNNotificationRequest(identifier: morningID(for: day), content: content(for: snapshot),
@@ -93,5 +92,8 @@ enum NotificationService {
         let delivered = await UNUserNotificationCenter.current().deliveredNotifications()
         return delivered.contains { $0.request.identifier == id && $0.request.content.userInfo["planID"] != nil }
     }
-    #endif
+
+    static func cancelMorning(day: Date) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [morningID(for: day)])
+    }
 }

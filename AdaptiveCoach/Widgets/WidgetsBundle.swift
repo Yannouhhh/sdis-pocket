@@ -7,6 +7,7 @@ struct AdaptiveCoachWidgets: WidgetBundle {
     var body: some Widget {
         CoachWidget()
         WorkoutLiveActivity()
+        StartSessionControl()
     }
 }
 

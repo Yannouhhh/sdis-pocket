@@ -9,7 +9,8 @@ struct ProgramView: View {
         let monday = ProgramEngine.mondayOfWeek(Date())
         let byDay = Dictionary(grouping: model.workouts.filter { $0.start >= monday }) { Calendar.current.startOfDay(for: $0.start) }
             .mapValues { $0.compactMap(ProgramEngine.slot(for:)) }
-        return ProgramEngine.projectWeek(containing: Date(), profile: model.profile, doneByDay: byDay, shifts: model.shifts)
+        return ProgramEngine.projectWeek(containing: Date(), profile: model.profile, doneByDay: byDay, shifts: model.shifts,
+                                         emphasis: model.adaptation?.emphasis)
     }
 
     var body: some View {
@@ -23,6 +24,18 @@ struct ProgramView: View {
                     }
                     .padding(.vertical, 4)
                 } header: { Text("Cycle de 12 semaines") }
+
+                if let a = model.adaptation {
+                    Section {
+                        Label(a.verdict.label, systemImage: a.verdict.symbol).font(.headline).foregroundStyle(Theme.accent)
+                        ForEach(a.reasons, id: \.self) { Text($0).font(.footnote) }
+                        if a.overtraining.level > 0 {
+                            Label(a.overtraining.label, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.recoveryLow)
+                        }
+                    } header: { Text("Adaptation automatique") } footer: {
+                        Text("Recalculée chaque jour à partir de la semaine écoulée (assiduité, charge, récupération, force) et du mois écoulé (VO2 max, FC de repos, VFC, 1RM estimés).")
+                    }
+                }
 
                 Section {
                     ForEach(projection) { d in
@@ -56,7 +69,7 @@ struct ProgramView: View {
                 }
 
                 Section("Modèle hebdomadaire") {
-                    ForEach(Array(ProgramEngine.weeklyTemplate(profile: model.profile).enumerated()), id: \.offset) { i, s in
+                    ForEach(Array(ProgramEngine.weeklyTemplate(profile: model.profile, emphasis: model.adaptation?.emphasis).enumerated()), id: \.offset) { i, s in
                         LabeledContent("Priorité \(i + 1)", value: s.label)
                     }
                     Text("Basé sur \(model.profile.availability.trainingDaysPerWeek) jour(s) disponible(s) par semaine (Profil › Disponibilités).")

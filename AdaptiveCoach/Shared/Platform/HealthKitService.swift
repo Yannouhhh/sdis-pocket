@@ -13,7 +13,8 @@ final class HealthKitService {
         .heartRate, .heartRateVariabilitySDNN, .restingHeartRate, .walkingHeartRateAverage, .heartRateRecoveryOneMinute,
         .respiratoryRate, .oxygenSaturation, .appleSleepingWristTemperature, .vo2Max,
         .activeEnergyBurned, .basalEnergyBurned, .stepCount, .appleExerciseTime, .distanceWalkingRunning, .distanceCycling,
-        .distanceRowing, .flightsClimbed, .bodyMass, .runningSpeed, .runningPower,
+        .distanceRowing, .flightsClimbed, .bodyMass, .runningSpeed, .runningPower, .runningStrideLength,
+        .runningGroundContactTime, .runningVerticalOscillation, .cyclingPower,
         .workoutEffortScore, .estimatedWorkoutEffortScore,
     ]
 
@@ -27,8 +28,8 @@ final class HealthKitService {
     }
 
     var shareTypes: Set<HKSampleType> {
-        [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate),
-         HKQuantityType(.distanceWalkingRunning), HKQuantityType(.workoutEffortScore)]
+        [HKObjectType.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate),
+         HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling), HKQuantityType(.workoutEffortScore)]
     }
 
     func requestAuthorization() async throws {

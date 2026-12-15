@@ -26,11 +26,14 @@ public struct ProgramPosition: Codable, Equatable, Sendable {
     public var block: TrainingBlock
     public var weekInBlock: Int    // 1…4
     public var weekIndex: Int      // semaines depuis le début
+    /// Semaine allégée anticipée par le bilan d'adaptation (signaux de surmenage).
+    public var deloadOverride: Bool?
 
-    public var isDeload: Bool { weekInBlock == 4 }
+    public var isDeload: Bool { weekInBlock == 4 || deloadOverride == true }
 
     public var label: String {
-        "Bloc \(block.label) — semaine \(weekInBlock)/4" + (isDeload ? " (allégée)" : "") + (cycle > 0 ? " · cycle \(cycle + 1)" : "")
+        let deloadText = weekInBlock == 4 ? " (allégée)" : (deloadOverride == true ? " (allègement anticipé)" : "")
+        return "Bloc \(block.label) — semaine \(weekInBlock)/4" + deloadText + (cycle > 0 ? " · cycle \(cycle + 1)" : "")
     }
 }
 
@@ -51,11 +54,11 @@ public enum ProgramEngine {
     }
 
     /// Créneaux de la semaine, par ordre de priorité.
-    public static func weeklyTemplate(profile: ProfileData) -> [SlotCategory] {
+    /// `emphasis` : accent décidé par le bilan mensuel (AdaptationEngine), prioritaire sur l'objectif principal.
+    public static func weeklyTemplate(profile: ProfileData, emphasis: Goal? = nil) -> [SlotCategory] {
         let days = max(2, min(6, profile.availability.trainingDaysPerWeek))
         let ff = profile.firefighterMode || profile.goals.contains(.firefighterReadiness)
-        let enduranceFocus = profile.goals.first == .endurance
-        let strengthFocus = profile.goals.first == .strength
+        let focus = emphasis ?? profile.primaryGoal
         var t: [SlotCategory]
         switch days {
         case 2: t = [.strengthFull, .endurance]
@@ -64,8 +67,26 @@ public enum ProgramEngine {
         case 5: t = [.strengthLower, .endurance, .strengthUpper, .intensity, ff ? .operational : .endurance]
         default: t = [.strengthLower, .endurance, .strengthUpper, .intensity, ff ? .operational : .strengthFull, .endurance]
         }
-        if enduranceFocus, let i = t.firstIndex(of: .strengthFull) ?? t.firstIndex(of: .strengthUpper), t.count >= 3 { t[i] = .intensity }
-        if strengthFocus, let i = t.lastIndex(of: .endurance), t.count >= 4 { t[i] = .strengthFull }
+        switch focus {
+        case .endurance:
+            if let i = t.firstIndex(of: .strengthFull) ?? t.firstIndex(of: .strengthUpper), t.count >= 3 { t[i] = .intensity }
+        case .vo2max:
+            // VO2 max : 2 séances d'intensité par semaine dès 5 jours, 1 en dessous (au-delà, gain marginal et risque accru).
+            if !t.contains(.intensity) {
+                if let i = t.firstIndex(of: .strengthFull), t.count >= 3 { t[i] = .intensity } else { t.insert(.intensity, at: min(1, t.count)); t.removeLast() }
+            }
+            if t.count >= 5, t.filter({ $0 == .intensity }).count < 2, let i = t.lastIndex(of: .endurance), t.filter({ $0 == .endurance }).count > 1 {
+                t[i] = .intensity
+            }
+            if let i = t.firstIndex(of: .intensity), i > 1 { t.remove(at: i); t.insert(.intensity, at: 1) }
+        case .strength, .hypertrophy:
+            // Musculation : 3 séances de force dès 4 jours (fréquence 2×/semaine par groupe musculaire).
+            // On garde toujours au moins une séance d'endurance (santé cardiovasculaire, récupération).
+            if t.count >= 4, t.filter({ $0 == .endurance }).count > 1, let i = t.lastIndex(of: .endurance) { t[i] = .strengthFull }
+            else if t.count == 4, !ff, let i = t.firstIndex(of: .intensity) { t[i] = .strengthFull }
+        default:
+            break
+        }
         return t
     }
 
@@ -119,10 +140,10 @@ public enum ProgramEngine {
 
     /// Projection indicative de la semaine (le choix réel est refait chaque matin selon la récupération).
     public static func projectWeek(containing date: Date, profile: ProfileData, doneByDay: [Date: [SlotCategory]],
-                                   shifts: [ShiftData], calendar: Calendar = .current) -> [DayProjection] {
+                                   shifts: [ShiftData], emphasis: Goal? = nil, calendar: Calendar = .current) -> [DayProjection] {
         let monday = mondayOfWeek(date, calendar: calendar)
         let today = calendar.startOfDay(for: date)
-        let template = weeklyTemplate(profile: profile)
+        let template = weeklyTemplate(profile: profile, emphasis: emphasis)
         let done = doneByDay.filter { $0.key >= monday }.flatMap(\.value)
         var remaining = remainingSlots(template: template, doneThisWeek: done)
         var out: [DayProjection] = []
