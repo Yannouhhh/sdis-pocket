@@ -19,6 +19,11 @@ et **les recommandations** d'usage.
 | Activité en direct | ActivityKit | Série en cours et compte à rebours sur écran verrouillé / Dynamic Island / Smart Stack montre (watchOS 11) | Démarrage uniquement depuis l'app iPhone au premier plan (pas de push) |
 | Score d'effort | `workoutEffortScore`, `estimatedWorkoutEffortScore` | Lus pour pondérer la charge | watchOS 11+ ; estimation Apple seulement pour certaines activités |
 
+| Calcul sur la montre (Ultra) | HealthKit watchOS + `WKApplicationRefreshBackgroundTask` | La montre lit la nuit et calcule seule la séance | Livraison en arrière-plan au mieux horaire et budget d'environ 4 réveils/heure avec une complication active : heure non garantie (voir [APPLE_WATCH_ULTRA.md](APPLE_WATCH_ULTRA.md)) |
+| Bouton Action Ultra | `StartWorkoutIntent`, `Pause/ResumeWorkoutIntent`, `ControlWidget` | Démarrage, pause et reprise de la séance ; contrôle « Séance du jour » | `StartWorkoutIntent` est réservé au bouton Action (pas de Siri ni de Raccourcis) |
+| Smart Stack | RelevanceKit (watchOS 26) | Pertinence du widget le matin | Simple indication donnée au système |
+| Score de sommeil Apple | — | **Aucune API publique** pour le lire | L'app calcule sa propre évaluation du sommeil |
+
 **Conséquence assumée :** la notification « au réveil » est *au mieux* immédiate après la synchronisation du sommeil, *au pire* au rappel de secours
 (dont le contenu invite à ouvrir l'app pour le calcul complet). Aucune promesse d'horaire exact n'est faite.
 
@@ -65,6 +70,33 @@ Estimation volontairement simple : l'Apple Watch ne fournit pas de mesure de str
 - Charges : double progression avec RIR (toutes les séries au haut de la fourchette avec le RIR cible → +1 incrément ; série sous la fourchette → −5 % ; reprise après 21 j → −10 %).
 - Zones cardio : % de FC de réserve (Z1 50–60, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100). FC max saisie ou Tanaka (208 − 0,7 × âge).
 
+### Objectifs et prescriptions
+| Objectif principal | Musculation | Cardio |
+|---|---|---|
+| Hypertrophie | 6–15 reps, RIR 1–3, 3–4 séries, repos 1–2,5 min ; 3 séances de force/semaine dès 4 jours ; repère 10–20 séries dures/groupe/semaine | Au moins une séance d'endurance conservée |
+| Force | Exercices de base : 5–8 → 4–6 → 2–4 reps selon le bloc, repos 2,5–3,5 min | Idem |
+| VO2 max | Prescription générale | 1 séance d'intensité/semaine, 2 dès 5 jours ; bloc Développement : 4 × 4 min à 90–95 % FCmax (Helgerud et al., 2007), récupération 3 min ; Intensification : 3 min très durs |
+| Endurance | Prescription générale | Intensité à la place d'une séance de force |
+| Opérationnel / forme | Prescription générale (V1) | Circuits, escaliers lestés, préhension |
+
+### Adaptation hebdomadaire et mensuelle (`AdaptationEngine`)
+- **Bilan hebdomadaire** : séances réalisées/prévues, charge vs moyenne des 4 semaines précédentes, récupération moyenne vs les 3 semaines précédentes,
+  séries dures par groupe musculaire, variation du 1RM estimé médian.
+- **Surentraînement**, 6 signaux sur 7 jours : VFC < référence − 0,75 σ ; FC de repos > référence + 3 bpm ; récupération moyenne < 45 ; sommeil < besoin − 1 h ;
+  ratio aigu/chronique > 1,5 ; monotonie > 2 avec charge en hausse.
+  2 signaux → volume −15 % et zone ≤ 3 ; 3 signaux ou plus → **semaine allégée anticipée** (volume −40 %, zone ≤ 2).
+- **Assiduité** < 60 % deux semaines de suite → séances raccourcies (−10 %). Semaine réussie (≥ 85 %, récupération stable, force stable ou en hausse)
+  → volume +5 %, +10 % si deux semaines réussies d'affilée avec une récupération ≥ 70.
+- **Stagnation** : exercice chargé fait ≥ 4 fois en 6 semaines sans gain > 1 % du 1RM estimé sur les 3 dernières séances → une variante est proposée.
+- **Bilan mensuel** : séances, minutes de cardio, tendances VO2 max, FC de repos, VFC et force. Il définit un **accent du mois**, toujours choisi
+  parmi vos objectifs (ex. VO2 max qui stagne → 2 séances d'intensité).
+- Le bilan ne gonfle jamais une semaine déjà allégée. Les signaux de surmenage apparaissent dans les précautions de la séance.
+
+### Questionnaire et import
+- 1RM déclaré → première charge = charge pour la fourchette cible calculée sur 90 % du 1RM, puis double progression.
+- L'import de 12 mois d'historique suggère un niveau (régularité, VO2 max, séances de force) et les sports cardio les plus pratiqués.
+  La catégorie de VO2 max est un repère indicatif par âge et par sexe, pas une évaluation médicale.
+
 ## 3. Recommandations d'usage
 1. Portez la montre la nuit : sans VFC ni FC de repos nocturnes, la confiance reste faible.
 2. Faites le bilan du matin : c'est le seul moyen de signaler douleur, maladie et temps disponible.
@@ -73,7 +105,6 @@ Estimation volontairement simple : l'Apple Watch ne fournit pas de mesure de str
 5. Les tests d'aptitude et le suivi médical du SDIS restent la référence pour l'aptitude opérationnelle.
 
 ## 4. Pistes V2
-- Calcul sur la montre (données de la nuit disponibles au poignet déverrouillé) pour une notification plus fiable au réveil.
 - Écriture du RPE comme score d'effort Apple (`relateWorkoutEffortSample`).
 - Tests physiques périodiques (Luc Léger, tractions, gainage) pour recalibrer le programme.
 - Plan de semaine modifiable par glisser-déposer, export PDF.

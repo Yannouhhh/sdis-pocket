@@ -11,7 +11,7 @@
 
 > ⚠️ **SideStore / AltStore ne conviennent pas** pour cette app (contrairement à SDIS Pocket) : ils n'installent pas les apps Apple Watch et ne conservent pas de façon fiable les autorisations HealthKit.
 
-Prérequis communs : **iPhone sous iOS 18 ou plus**, **Apple Watch sous watchOS 11 ou plus** (Series 6 ou plus récente recommandée : SpO₂, température au poignet sur Series 8+/Ultra), montre jumelée à l'iPhone.
+Prérequis communs : **iPhone sous iOS 18 ou plus**, **Apple Watch sous watchOS 26** (Apple Watch Ultra 3 visée ; iPhone sous iOS 26 pour l'appairage), montre jumelée à l'iPhone.
 
 ---
 
@@ -77,13 +77,15 @@ Le dépôt contient le workflow `.github/workflows/adaptive-coach.yml`, qui comp
 
 ## C. Premier lancement (les deux méthodes)
 
-1. Ouvrez **Adaptive Coach** sur l'iPhone : lisez l'avertissement, renseignez profil, objectifs, **mode sapeur-pompier**, matériel, disponibilités.
+1. Ouvrez **Adaptive Coach** sur l'iPhone. Le questionnaire compte 6 étapes : avertissement, **Apple Santé** (autorisation et import de 12 mois d'historique, avec un résumé et un niveau suggéré), profil et objectifs (force, hypertrophie, endurance, VO2 max, opérationnel), **expérience** (1RM connus, tractions, pompes, 5 km, zones fragiles), matériel et disponibilités, **Apple Watch**.
 2. **Autorisations** : dans la fiche Santé, touchez **Tout activer** (vous pouvez restreindre ensuite dans Réglages › Santé › Accès aux données).
    Acceptez les **notifications** et les **entraînements programmés** (WorkoutKit).
+2 bis. **Apple Watch Ultra** : ouvrez l'app sur la montre et autorisez Santé, notifications et localisation. Réglez ensuite le **bouton Action** (Réglages › Bouton Action › Exercice › Adaptive Coach) :
+   tout le détail est dans [APPLE_WATCH_ULTRA.md](APPLE_WATCH_ULTRA.md), section 3.
 3. **Sommeil** : sur l'iPhone, app **Santé › Sommeil** : définissez un horaire de sommeil et activez *Suivi du sommeil* avec l'Apple Watch.
    Portez la montre la nuit (indispensable pour la VFC, la FC de repos nocturne, la respiration et la température).
-4. **Notifications sur la montre** : app **Watch** de l'iPhone › **Notifications › Adaptive Coach** › *Recopier les alertes de l'iPhone*.
-   La notification du matin s'affiche sur la montre quand l'iPhone est verrouillé et la montre portée ; **Démarrer la séance** ouvre la séance au poignet.
+4. **Notification du matin** : par défaut (*Profil › La montre calcule ma séance du matin*), c'est **la montre** qui calcule et notifie, même sans iPhone.
+   **Démarrer la séance** ouvre la séance au poignet. Si vous désactivez l'option, l'iPhone calcule et iOS relaie la notification sur la montre.
 5. **Complications** : appui long sur le cadran › **Modifier** › Complications › **Adaptive Coach** (score circulaire, rectangulaire avec la séance, coin, ligne).
 6. **Widgets iPhone** : appui long sur l'écran d'accueil ou l'écran verrouillé › **+** › Adaptive Coach.
 7. **Gardes** : onglet **Gardes** › ajoutez vos prochaines gardes (12 h jour, 12 h nuit, 24 h). Après une garde de nuit, renseignez le nombre
@@ -122,7 +124,9 @@ Si votre Apple Watch est portée depuis longtemps, l'historique Santé des 90 de
 | Capacité HealthKit / App Groups refusée (compte gratuit) | Essayez **Try Again** ; si Xcode refuse, l'adhésion Apple Developer est nécessaire pour cette capacité |
 | Pas de score / « Données inaccessibles » | Réglages › Santé › Accès aux données › Adaptive Coach › tout activer ; déverrouillez l'iPhone et ouvrez l'app |
 | Pas de notification à l'heure du réveil | Normal par moments : iOS décide quand l'app peut tourner en arrière-plan. Le rappel de secours arrive à l'heure choisie (Profil) |
-| La montre affiche « En attente de l'iPhone » | Ouvrez l'app iPhone une fois (Bluetooth activé), puis *Actualiser* sur la montre |
+| La montre demande d'ouvrir l'iPhone | Le contexte (profil, 90 jours de mesures) vient de l'iPhone : ouvrez l'app iPhone une fois (Bluetooth activé), patientez une minute, puis touchez ↻ sur la montre |
+| Adaptive Coach absent des réglages du bouton Action | Ouvrez l'app une fois sur la montre, redémarrez la montre ; l'app doit être installée sur la montre (pas seulement l'iPhone) |
+| Notification du matin tardive sur la montre | Normal par moments : watchOS limite les réveils en arrière-plan. Ajoutez une complication Adaptive Coach sur votre cadran (budget accru) ; le rappel de secours arrive à l'heure choisie |
 | L'app montre n'apparaît pas | App Watch de l'iPhone › Mon Apple Watch › Apps disponibles › Installer |
 | Erreur de compilation | Copiez le message (fichier + ligne) depuis l'onglet ⚠️/❌ de Xcode ou le journal GitHub Actions et envoyez-le moi |
 

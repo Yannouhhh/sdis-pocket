@@ -8,6 +8,22 @@ séance quotidienne adaptée, programme périodisé sur plusieurs semaines, musc
 
 - Installation pas à pas : [GUIDE_INSTALLATION.md](GUIDE_INSTALLATION.md)
 - Méthode de calcul et limites techniques : [METHODE.md](METHODE.md)
+- Optimisations Apple Watch Ultra 3 (API, réglages, limites) : [APPLE_WATCH_ULTRA.md](APPLE_WATCH_ULTRA.md)
+
+## Nouveautés V2 — Apple Watch Ultra
+
+| Domaine | Contenu |
+|---|---|
+| Montre autonome | Le matin, la montre lit la nuit, calcule récupération et séance (même moteur que l'iPhone) et notifie, sans iPhone |
+| Bouton Action | `StartWorkoutIntent` : « Séance du jour » ou « Course extérieure » ; pause / reprise pendant la séance |
+| Contrôles, Smart Stack | Contrôle « Séance du jour » (watchOS 26) ; widget mis en avant le matin (RelevanceKit) |
+| Course | GPS et tracé dans Santé, allure, distance, tours au km, puissance, foulée, contact au sol, oscillation, cadence |
+| Interface | Fond noir, orange international, anneaux à dégradé, pages verticales, mode Toujours activé |
+| Objectifs | Force, hypertrophie, endurance, VO2 max (méthode 4 × 4), préparation opérationnelle, composition corporelle |
+| Adaptation | Bilans hebdomadaires et mensuels : assiduité, charge, récupération, 1RM, VO2 max → volume ±, plafond d'intensité, allègement anticipé, variante si stagnation, accent du mois |
+| Surentraînement | 6 signaux (VFC, FC de repos, récupération, sommeil, ratio de charge, monotonie) → vigilance ou allègement automatique |
+| Questionnaire | Expérience, 1RM connus (amorçage des charges), tractions, pompes, 5 km, zones fragiles |
+| Import Santé | 12 mois d'historique : rythme, VO2 max, FC de repos, VFC, sommeil → niveau et sports suggérés |
 
 ## Fonctionnalités de la V1
 
@@ -32,17 +48,20 @@ AdaptiveCoach/
 ├── Package.swift                Tests du moteur hors Xcode (`swift test`)
 ├── Shared/
 │   ├── Core/                    Moteur pur Swift (Foundation) : modèles, références, charge, récupération,
-│   │                            progression, bibliothèque d'exercices, périodisation, coach
+│   │                            progression, exercices, périodisation, coach, adaptation, import d'historique,
+│   │                            pipeline commun iPhone / montre
 │   ├── UI/                      Thème, anneau de score, instantané partagé (App Group)
 │   ├── Platform/                HealthKit, WatchConnectivity, notifications, WorkoutKit
 │   ├── LiveActivity/            Attributs ActivityKit
-│   └── Widget/                  Widget / complication partagé
+│   ├── Intents/                 Intent « Séance du jour » (contrôles iPhone et montre)
+│   └── Widget/                  Widget / complication / contrôle partagés
 ├── iOS/                         App iPhone (SwiftUI, SwiftData, App Intents, tâches de fond)
-├── Watch/                       App watchOS (séance, musculation, cardio guidé)
+├── Watch/                       App watchOS : coach autonome du matin, bouton Action, musculation, course GPS
 ├── Widgets/                     Extension WidgetKit iPhone + Activité en direct
 ├── WatchWidgets/                Extension complications watchOS
 ├── Config/                      Info.plist complémentaires et entitlements
-└── Tests/CoreTests/             24 tests unitaires du moteur
+├── tools/genproj.py             Générateur du projet Xcode (à relancer seulement pour ajouter un dossier ou une cible)
+└── Tests/CoreTests/             39 tests unitaires du moteur
 ```
 
 Les dossiers sont « synchronisés » (Xcode 16+) : tout fichier ajouté dans un dossier est compilé automatiquement par les cibles concernées.
