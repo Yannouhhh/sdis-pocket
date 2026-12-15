@@ -13,8 +13,12 @@ enum NotificationService {
     static func registerCategories() {
         let start = UNNotificationAction(identifier: actionStart, title: "Démarrer la séance", options: [.foreground])
         let details = UNNotificationAction(identifier: actionDetails, title: "Voir le détail", options: [.foreground])
+        #if os(iOS)
         let daily = UNNotificationCategory(identifier: categoryDaily, actions: [start, details], intentIdentifiers: [],
                                            hiddenPreviewsBodyPlaceholder: "Votre séance du jour", options: [])
+        #else
+        let daily = UNNotificationCategory(identifier: categoryDaily, actions: [start, details], intentIdentifiers: [], options: [])
+        #endif
         let rest = UNNotificationCategory(identifier: categoryRest, actions: [], intentIdentifiers: [], options: [])
         UNUserNotificationCenter.current().setNotificationCategories([daily, rest])
     }

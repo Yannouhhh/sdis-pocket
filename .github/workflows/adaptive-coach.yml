@@ -46,6 +46,8 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           xcodebuild -version
           xcodebuild -showsdks | grep -E "iOS|watchOS"
+          # Continuer après une erreur pour voir toutes les erreurs de toutes les cibles en une fois
+          defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
       - name: Compilation simulateur (iPhone + montre + extensions)
         run: |
           set -o pipefail
