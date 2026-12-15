@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import * as L from 'lucide-react';
 import { db, setSetting } from '../db/db';
 import { biometricAvailable, disableLock, enableLock } from '../lib/lock';
-import { eraseAll, exportBackup, restoreBackup } from '../lib/backup';
+import { eraseAll, exportBackup, restoreBackup, type BackupPart } from '../lib/backup';
 import { reminderIcs } from '../lib/ics';
 import { seedIfNeeded } from '../lib/seed';
 import { fmtSize, isIOS, isStandalone, shareOrDownload } from '../lib/utils';
@@ -32,6 +32,9 @@ export default function Profile() {
   const [bio, setBio] = useState(false);
   const [storage, setStorage] = useState<{ usage: number; quota: number; persisted: boolean } | null>(null);
   const [busy, setBusy] = useState('');
+  const [progress, setProgress] = useState('');
+  const [parts, setParts] = useState<BackupPart[] | null>(null);
+  const [savedParts, setSavedParts] = useState<Set<number>>(new Set());
   const [history, setHistory] = useState(false);
   const [cats, setCats] = useState(false);
   const restoreInput = useRef<HTMLInputElement>(null);
@@ -89,20 +92,33 @@ export default function Profile() {
     i.click();
   };
 
+  // Étape 1 : préparation (sans charger les documents en mémoire).
   const doExport = async () => {
     setBusy('export');
+    setSavedParts(new Set());
     try {
-      const blob = await exportBackup();
-      await shareOrDownload(blob, `SDIS-Pocket-sauvegarde-${new Date().toISOString().slice(0, 10)}.zip`);
-      await setSetting('lastBackup', Date.now());
-    } catch { toast("Échec de l'export", 'error'); }
+      const result = await exportBackup((step, done, total) => setProgress(`${step}… ${done}/${total}`));
+      setParts(result);
+    } catch (e) {
+      toast((e as Error).message || "Échec de l'export", 'error');
+    }
+    setProgress('');
     setBusy('');
   };
 
-  const doRestore = async (f?: File) => {
-    if (!f) return;
+  // Étape 2 : enregistrement de chaque fichier par un geste de l'utilisateur (exigé par iOS).
+  const savePart = async (i: number) => {
+    if (!parts) return;
+    await shareOrDownload(parts[i].blob, parts[i].name);
+    const next = new Set(savedParts).add(i);
+    setSavedParts(next);
+    if (next.size === parts.length) await setSetting('lastBackup', Date.now());
+  };
+
+  const doRestore = async (files: FileList | null) => {
+    if (!files?.length) return;
     setBusy('restore');
-    try { toast(await restoreBackup(f)); } catch { toast('Fichier de sauvegarde invalide', 'error'); }
+    try { toast(await restoreBackup(Array.from(files))); } catch (e) { toast((e as Error).message || 'Fichier de sauvegarde invalide', 'error'); }
     setBusy('');
   };
 
@@ -214,10 +230,11 @@ export default function Profile() {
             </div>
           )}
           <div className="grid gap-2">
-            <Btn onClick={doExport} disabled={!!busy}>{busy === 'export' ? <L.LoaderCircle className="animate-spin" size={18} /> : <L.Download size={18} />} Exporter une sauvegarde complète</Btn>
+            <Btn onClick={doExport} disabled={!!busy}>{busy === 'export' ? <L.LoaderCircle className="animate-spin" size={18} /> : <L.Download size={18} />} {busy === 'export' ? 'Préparation…' : 'Exporter une sauvegarde complète'}</Btn>
+            {progress && <p className="text-center text-xs opacity-70">{progress}</p>}
             <Btn variant="secondary" onClick={() => restoreInput.current?.click()} disabled={!!busy}><L.ArchiveRestore size={18} /> Restaurer une sauvegarde</Btn>
           </div>
-          <input ref={restoreInput} type="file" accept=".zip,application/zip" className="hidden" onChange={(e) => { void doRestore(e.target.files?.[0]); e.target.value = ''; }} />
+          <input ref={restoreInput} type="file" multiple accept=".zip,application/zip" className="hidden" onChange={(e) => { void doRestore(e.target.files); e.target.value = ''; }} />
           <p className="mt-2 text-xs opacity-55">Tout est stocké uniquement sur cet appareil. Exportez régulièrement une sauvegarde (fichier .zip) dans l'app Fichiers : supprimer l'app de l'écran d'accueil ou effacer les données de Safari efface aussi vos documents.</p>
           <button onClick={async () => {
             if (await ask('Effacer toutes les données ?', { message: 'Documents, annotations, révisions, fiches et progression seront supprimés de cet appareil. Exportez une sauvegarde avant.', confirm: 'Tout effacer', danger: true })) {
@@ -249,6 +266,24 @@ export default function Profile() {
         ))}
       </Sheet>
       {cats && <CategoryManager onClose={() => setCats(false)} />}
+      <Sheet open={!!parts} onClose={() => setParts(null)} title="Sauvegarde prête">
+        {parts && (
+          <>
+            <p className="mb-4 text-sm opacity-75">{parts.length > 1
+              ? `Votre bibliothèque est volumineuse : la sauvegarde est découpée en ${parts.length} fichiers. Enregistrez-les tous, l'un après l'autre (« Enregistrer dans Fichiers »).`
+              : 'Touchez le bouton puis choisissez « Enregistrer dans Fichiers ».'}</p>
+            <div className="space-y-2">
+              {parts.map((p, i) => (
+                <Btn key={p.name} full variant={savedParts.has(i) ? 'secondary' : 'primary'} onClick={() => savePart(i)}>
+                  {savedParts.has(i) ? <L.CircleCheck size={18} /> : <L.Download size={18} />}
+                  {parts.length > 1 ? `Partie ${i + 1}/${parts.length}` : 'Enregistrer la sauvegarde'} · {fmtSize(p.blob.size)}
+                </Btn>
+              ))}
+            </div>
+            <p className="mt-4 text-xs opacity-55">Pour restaurer : Profil › Restaurer une sauvegarde, puis sélectionnez tous les fichiers de cette sauvegarde en même temps.</p>
+          </>
+        )}
+      </Sheet>
     </>
   );
 }
