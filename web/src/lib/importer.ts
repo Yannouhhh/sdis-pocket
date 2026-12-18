@@ -62,23 +62,12 @@ export async function addLink(url: string, title: string, opts: ImportOptions = 
   return doc;
 }
 
-/** Assemble des photos (scanner) en un PDF. */
-export async function imagesToPdf(images: File[]): Promise<Blob> {
-  const { PDFDocument } = await import('pdf-lib');
-  const pdf = await PDFDocument.create();
-  for (const file of images) {
-    const jpeg = await toJpeg(file);
-    const img = await pdf.embedJpg(jpeg);
-    const maxW = 595; // A4 en points
-    const scale = Math.min(1, maxW / img.width);
-    const page = pdf.addPage([img.width * scale, img.height * scale]);
-    page.drawImage(img, { x: 0, y: 0, width: img.width * scale, height: img.height * scale });
-  }
-  const bytes = await pdf.save();
-  return new Blob([bytes as BlobPart], { type: 'application/pdf' });
-}
-
-async function toJpeg(file: File, maxSide = 2200): Promise<ArrayBuffer> {
+/**
+ * Réduit immédiatement une photo de l'appareil photo (souvent 24 à 48 mégapixels)
+ * en JPEG de 2000 px maximum. Une seule photo est décodée à la fois et la mémoire
+ * est libérée aussitôt : Safari ferme l'application si la mémoire déborde.
+ */
+export async function shrinkPhoto(file: Blob, maxSide = 2000): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -88,12 +77,29 @@ async function toJpeg(file: File, maxSide = 2200): Promise<ArrayBuffer> {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const blob: Blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.75));
-  return blob.arrayBuffer();
+  bitmap.close();
+  const blob: Blob = await new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Conversion impossible'))), 'image/jpeg', 0.72));
+  canvas.width = 0; canvas.height = 0; // libère la mémoire du canvas (important sur iOS)
+  return blob;
 }
 
-export async function importScan(images: File[], title: string, opts: ImportOptions = {}) {
-  const blob = await imagesToPdf(images);
+/** Assemble des photos déjà réduites (JPEG) en un PDF, page par page. */
+export async function imagesToPdf(jpegs: Blob[]): Promise<Blob> {
+  const { PDFDocument } = await import('pdf-lib');
+  const pdf = await PDFDocument.create();
+  for (const jpeg of jpegs) {
+    const img = await pdf.embedJpg(await jpeg.arrayBuffer());
+    const scale = Math.min(1, 595 / img.width); // largeur A4 en points
+    const page = pdf.addPage([img.width * scale, img.height * scale]);
+    page.drawImage(img, { x: 0, y: 0, width: img.width * scale, height: img.height * scale });
+  }
+  const bytes = await pdf.save();
+  return new Blob([bytes as BlobPart], { type: 'application/pdf' });
+}
+
+export async function importScan(jpegs: Blob[], title: string, opts: ImportOptions = {}) {
+  const blob = await imagesToPdf(jpegs);
   const file = new File([blob], `${title || 'Scan'}.pdf`, { type: 'application/pdf' });
   const result = await importFiles([file], opts);
   if (result.ok[0]) await db.documents.update(result.ok[0].id, { title: title || result.ok[0].title });
@@ -129,6 +135,7 @@ export async function indexDocument(docId: string, forceOCR = false) {
           try {
             const canvas = await renderPageToCanvas(pdf, p, 1700);
             const ocr = await recognize(canvas);
+            canvas.width = 0; canvas.height = 0;
             if (ocr.length > text.length) { text = ocr; usedOCR = true; }
           } catch { /* moteur OCR indisponible : on garde le texte natif */ }
         }

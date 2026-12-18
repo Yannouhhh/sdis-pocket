@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import * as L from 'lucide-react';
 import { db, STATUS_COLOR, STATUS_LABEL, type DocStatus, type Folder, type LibraryDocument, type PageText } from '../db/db';
-import { ACCEPT, addLink, importFiles, importScan, onIndexProgress, type IndexProgress } from '../lib/importer';
+import { ACCEPT, addLink, importFiles, importScan, onIndexProgress, shrinkPhoto, type IndexProgress } from '../lib/importer';
 import { includesFolded, snippet } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { actionSheet, Btn, Chip, Empty, Icon, IconBadge, IconButton, PageHeader, promptText, Sheet } from '../components/ui';
@@ -259,13 +259,28 @@ function FolderRow({ f, docs, folders, onMenu }: { f: Folder; docs: LibraryDocum
 // ---------- Scanner (photos → PDF + OCR) ----------
 
 function ScanSheet({ folderId, onClose }: { folderId?: string; onClose: () => void }) {
-  const [pages, setPages] = useState<File[]>([]);
+  const [pages, setPages] = useState<Blob[]>([]);
   const [title, setTitle] = useState(`Scan du ${new Date().toLocaleDateString('fr-FR')}`);
   const [busy, setBusy] = useState(false);
+  const [processing, setProcessing] = useState(0);
   const cam = useRef<HTMLInputElement>(null);
   const previews = useMemo(() => pages.map((p) => URL.createObjectURL(p)), [pages]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
-  useEffect(() => { setTimeout(() => cam.current?.click(), 150); }, []);
+
+  // Chaque photo est réduite tout de suite, une par une, puis l'original est oublié.
+  const addPhotos = async (files: File[]) => {
+    for (const f of files) {
+      setProcessing((n) => n + 1);
+      try {
+        const small = await shrinkPhoto(f);
+        setPages((p) => [...p, small]);
+      } catch {
+        toast('Photo illisible, réessayez', 'warn');
+      } finally {
+        setProcessing((n) => n - 1);
+      }
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -280,9 +295,9 @@ function ScanSheet({ folderId, onClose }: { folderId?: string; onClose: () => vo
   };
 
   return (
-    <Sheet open onClose={onClose} title="Scanner un document" onConfirm={save} confirmLabel={busy ? '…' : 'Enregistrer'} confirmDisabled={!pages.length || busy} full>
-      <input ref={cam} type="file" accept="image/*" capture="environment" multiple className="hidden"
-        onChange={(e) => { if (e.target.files) setPages([...pages, ...Array.from(e.target.files)]); e.target.value = ''; }} />
+    <Sheet open onClose={onClose} title="Scanner un document" onConfirm={save} confirmLabel={busy ? '…' : 'Enregistrer'} confirmDisabled={!pages.length || busy || processing > 0} full>
+      <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden"
+        onChange={(e) => { const list = e.target.files ? Array.from(e.target.files) : []; e.target.value = ''; void addPhotos(list); }} />
       <input className="field mb-4" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Titre du document" />
       <div className="mb-4 grid grid-cols-3 gap-2">
         {previews.map((u, i) => (
@@ -292,11 +307,16 @@ function ScanSheet({ folderId, onClose }: { folderId?: string; onClose: () => vo
             <button aria-label="Retirer" onClick={() => setPages(pages.filter((_, k) => k !== i))} className="absolute top-1 right-1 rounded-full bg-black/60 p-1 text-white"><L.X size={14} /></button>
           </div>
         ))}
-        <button onClick={() => cam.current?.click()} className="flex aspect-[3/4] flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-fire/40 text-fire">
+        {processing > 0 && (
+          <div className="flex aspect-[3/4] flex-col items-center justify-center gap-1 rounded-xl bg-black/5 text-xs opacity-70 dark:bg-white/8">
+            <L.LoaderCircle size={22} className="animate-spin text-fire" /> Traitement…
+          </div>
+        )}
+        <button disabled={processing > 0} onClick={() => cam.current?.click()} className="flex aspect-[3/4] flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-fire/40 text-fire disabled:opacity-40">
           <L.Camera size={26} /><span className="text-xs font-semibold">{pages.length ? 'Page suivante' : 'Photographier'}</span>
         </button>
       </div>
-      <p className="text-xs opacity-60">Prenez chaque page en photo, bien à plat et éclairée. Les pages sont assemblées en PDF et le texte est reconnu sur l'appareil (OCR), sans envoi sur Internet.</p>
+      <p className="text-xs opacity-60">Touchez « Photographier » pour chaque page, bien à plat et éclairée. Les pages sont assemblées en PDF et le texte est reconnu sur l'appareil (OCR), sans envoi sur Internet.</p>
     </Sheet>
   );
 }

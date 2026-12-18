@@ -1,5 +1,5 @@
 // Composants liés aux documents : miniature, ligne, fiche d'infos, dossiers, catégories.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import * as L from 'lucide-react';
@@ -7,7 +7,7 @@ import {
   db, uid, STATUS_COLOR, STATUS_LABEL, type Category, type DocStatus, type Folder, type LibraryDocument
 } from '../db/db';
 import { closePdf, openPdf, renderPageToCanvas } from '../lib/pdf';
-import { deleteDocument, importNewVersion, indexDocument } from '../lib/importer';
+import { deleteDocument, importNewVersion, indexDocument, shrinkPhoto } from '../lib/importer';
 import { fmtDate, fmtSize, shareOrDownload } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { actionSheet, ask, Chip, ColorIconPicker, Field, Icon, IconBadge, promptText, Sheet } from './ui';
@@ -17,34 +17,54 @@ import { GenerateSheet } from './study';
 
 const thumbCache = new Map<string, string>();
 
+// File d'attente : une seule miniature PDF générée à la fois (évite les pics mémoire).
+let thumbChain: Promise<unknown> = Promise.resolve();
+const queueThumb = <T,>(job: () => Promise<T>): Promise<T> => {
+  const next = thumbChain.then(job, job);
+  thumbChain = next.catch(() => undefined);
+  return next;
+};
+
 export function DocThumb({ doc, width = 46 }: { doc: LibraryDocument; width?: number }) {
   const [src, setSrc] = useState<string | null>(thumbCache.get(doc.id) ?? null);
+  const [visible, setVisible] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || src) return;
+    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { setVisible(true); io.disconnect(); } }, { rootMargin: '200px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [src]);
   useEffect(() => {
     let alive = true;
-    if (src || !['pdf', 'image'].includes(doc.kind)) return;
-    (async () => {
+    if (src || !visible || !['pdf', 'image'].includes(doc.kind)) return;
+    void queueThumb(async () => {
+      if (!alive) return;
       const file = await db.files.get(doc.id);
       if (!file) return;
       let url: string | null = null;
-      if (doc.kind === 'image') {
-        url = URL.createObjectURL(file.blob);
-      } else {
-        try {
+      try {
+        if (doc.kind === 'image') {
+          const small = await shrinkPhoto(file.blob, 300);
+          url = URL.createObjectURL(small);
+        } else {
           const pdf = await openPdf(file.blob);
           const canvas = await renderPageToCanvas(pdf, 1, 220);
           url = canvas.toDataURL('image/jpeg', 0.7);
+          canvas.width = 0; canvas.height = 0;
           await closePdf(pdf);
-        } catch { /* PDF illisible */ }
-      }
+        }
+      } catch { /* fichier illisible */ }
       if (url) { thumbCache.set(doc.id, url); if (alive) setSrc(url); }
-    })();
+    });
     return () => { alive = false; };
-  }, [doc.id, doc.kind, src]);
+  }, [doc.id, doc.kind, src, visible]);
 
   const icon = { pdf: L.FileText, image: L.Image, text: L.FileType, word: L.FileText, excel: L.Sheet, powerpoint: L.Presentation, video: L.Film, link: L.Link, other: L.File }[doc.kind];
   const Ico = icon ?? L.File;
   return (
-    <div className="shrink-0 overflow-hidden rounded-lg shadow-md ring-1 ring-black/5" style={{ width, height: width * 1.32 }}>
+    <div ref={box} className="shrink-0 overflow-hidden rounded-lg shadow-md ring-1 ring-black/5" style={{ width, height: width * 1.32 }}>
       {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : (
         <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-night-soft to-night text-white/90">
           <Ico size={width * 0.42} />
