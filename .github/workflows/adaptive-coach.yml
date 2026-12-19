@@ -79,6 +79,9 @@ jobs:
           echo "Avertissements Swift dans le code du projet :"
           grep -hE "AdaptiveCoach/(Shared|iOS|Watch|Widgets|WatchWidgets)/.*warning:" sim.log device.log | sed 's|.*/AdaptiveCoach/AdaptiveCoach/||' | sort -u | head -80 || true
       - name: Fichiers IPA pour installation sans Mac (Sideloadly + identifiant Apple gratuit)
+        env:
+          # Préfixe des identifiants créés par xcross pour l'équipe gratuite de l'utilisateur.
+          SIDELOAD_PREFIX: "XCR-U8HYZTHC6W."
         run: |
           set -e
           APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path "*Release-iphoneos/AdaptiveCoach.app" | head -1)
@@ -100,10 +103,19 @@ jobs:
               echo "$1 :"; (cd "$RUNNER_TEMP/p/Payload" && find . -name "*.app" -o -name "*.appex")
               return
             fi
-            if [ "$2" = "gratuit" ]; then
+            if [ "$2" = "gratuit" ] || [ "$2" = "montre" ]; then
               # Compte gratuit : 3 apps actives maximum, extensions comprises.
               # On garde l'app iPhone + l'app montre (2), on retire widgets et complications.
               rm -rf "$A/PlugIns/AdaptiveCoachWidgets.appex" "$W/PlugIns/AdaptiveCoachComplications.appex"
+              if [ "$2" = "montre" ]; then
+                # Identifiants déjà préfixés (ceux que xcross a créés avec HealthKit activé) : l'outil
+                # de signature n'a plus rien à renommer, le lien montre → iPhone reste cohérent.
+                PB=/usr/libexec/PlistBuddy
+                $PB -c "Set :CFBundleIdentifier ${SIDELOAD_PREFIX}fr.yannouh.adaptivecoach" "$A/Info.plist"
+                $PB -c "Set :CFBundleIdentifier ${SIDELOAD_PREFIX}fr.yannouh.adaptivecoach.watchkitapp" "$W/Info.plist"
+                $PB -c "Set :WKCompanionAppBundleIdentifier ${SIDELOAD_PREFIX}fr.yannouh.adaptivecoach" "$W/Info.plist"
+                plutil -p "$W/Info.plist" | grep -E "CFBundleIdentifier|WKCompanion"
+              fi
             else
               sign "$W/PlugIns/AdaptiveCoachComplications.appex" Config/WatchWidgets.entitlements
               sign "$A/PlugIns/AdaptiveCoachWidgets.appex" Config/Widgets.entitlements
@@ -118,6 +130,7 @@ jobs:
           package AdaptiveCoach-gratuit.ipa gratuit
           package AdaptiveCoach-complet.ipa complet
           package AdaptiveCoach-iphone.ipa iphone
+          package AdaptiveCoach-montre.ipa montre
           # App montre seule, réduite à arm64 (Apple Watch Ultra 3 / Series 9+) : xcross refuse un
           # binaire à plusieurs architectures. Sert uniquement à faire activer HealthKit sur
           # l'identifiant d'app de la montre avant l'installation avec Sideloadly.
