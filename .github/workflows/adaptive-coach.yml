@@ -118,12 +118,32 @@ jobs:
           package AdaptiveCoach-gratuit.ipa gratuit
           package AdaptiveCoach-complet.ipa complet
           package AdaptiveCoach-iphone.ipa iphone
+          # App montre seule, réduite à arm64 (Apple Watch Ultra 3 / Series 9+) : xcross refuse un
+          # binaire à plusieurs architectures. Sert uniquement à faire activer HealthKit sur
+          # l'identifiant d'app de la montre avant l'installation avec Sideloadly.
+          rm -rf "$RUNNER_TEMP/w"; mkdir -p "$RUNNER_TEMP/w"
+          cp -R "$APP/Watch/AdaptiveCoachWatch.app" "$RUNNER_TEMP/w/"
+          W="$RUNNER_TEMP/w/AdaptiveCoachWatch.app"
+          rm -rf "$W/PlugIns"
+          find "$W" -type f | while read -r f; do
+            archs=$(lipo -archs "$f" 2>/dev/null) || continue
+            echo "$f : $archs"
+            if [ "$archs" != "arm64" ]; then
+              echo " $archs " | grep -q " arm64 " || { echo "pas de tranche arm64 dans $f"; exit 1; }
+              lipo "$f" -thin arm64 -output "$f.thin" && mv "$f.thin" "$f"
+            fi
+          done
+          lipo -archs "$W/AdaptiveCoachWatch"
+          sign "$W" Config/Watch.entitlements
+          (cd "$RUNNER_TEMP/w" && zip -qry "$OUT/AdaptiveCoachWatch-xcross.zip" AdaptiveCoachWatch.app)
           ls -lh "$OUT"
       - name: IPA (artefact)
         uses: actions/upload-artifact@v4
         with:
           name: adaptive-coach-ipa
-          path: ${{ runner.temp }}/ipa/*.ipa
+          path: |
+            ${{ runner.temp }}/ipa/*.ipa
+            ${{ runner.temp }}/ipa/*.zip
       - name: Journaux
         if: always()
         uses: actions/upload-artifact@v4
@@ -153,7 +173,7 @@ jobs:
           gh release delete "$TAG" --cleanup-tag --yes >/dev/null 2>&1 || true
           gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
             --title "Adaptive Coach — installation sans Mac" --notes "$NOTES"
-          gh release upload "$TAG" ipa/*.ipa --clobber
+          gh release upload "$TAG" ipa/*.ipa ipa/*.zip --clobber
 
   testflight:
     needs: [ moteur, compilation ]
