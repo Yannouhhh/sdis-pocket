@@ -111,6 +111,23 @@ le suivi GPS, la récupération du matin calculée sur la montre et les notifica
 - **Livraison en arrière-plan** HealthKit : si le droit est retiré à la signature, la notification du matin arrivera
   au plus tard à l'heure de secours choisie.
 
+### B7. Si Adaptive Coach n'apparaît pas dans Réglages › Santé : réinstaller avec xcross
+Cause (constatée) : Sideloadly signe l'app **sans demander à Apple d'activer HealthKit** sur l'identifiant d'app ; iOS bloque alors toute lecture Santé.
+**xcross** (gratuit, Windows/Linux, sans Mac) lit les droits embarqués dans l'IPA (HealthKit, App Group) et les **active** sur l'identifiant d'app avant de signer ; un essai publié sur iPhone réel avec un identifiant Apple gratuit confirme que HealthKit fonctionne.
+
+1. Désinstallez la version Sideloadly (appui long › Supprimer l'app) : les identifiants d'app seront différents.
+2. PowerShell (sans droits administrateur) :
+   `irm https://raw.githubusercontent.com/arxdeus/xcross/main/install.ps1 | iex` — puis fermez et rouvrez PowerShell.
+3. `xcross setup` : installe les outils manquants (il demande avant). iTunes et iCloud du site d'Apple restent nécessaires.
+4. `xcross auth --apple-id votre@adresse` : mot de passe puis code à deux facteurs (identifiant Apple secondaire conseillé ;
+   xcross utilise un service tiers « anisette » pour simuler un appareil Apple — votre mot de passe n'y est pas envoyé selon sa documentation).
+5. iPhone branché et déverrouillé. Sous iOS 17 ou plus, dans un PowerShell **administrateur** : `xcross tunnel` (laissez-le ouvert).
+6. Dans un autre PowerShell : `xcross install C:\Users\VOUS\Downloads\AdaptiveCoach-gratuit.ipa`
+7. Ouvrez l'app › étape Apple Santé › « Autoriser et importer » : **la fenêtre Santé doit s'afficher**.
+
+Incertitudes : la documentation de xcross ne mentionne pas l'app Apple Watch (elle peut être ignorée ou refusée) ; si `install` refuse le fichier `.ipa`,
+renommez-le en `.zip`, décompressez-le et passez le dossier `Payload\AdaptiveCoach.app`. Renouvellement : relancez l'étape 6 avant 7 jours.
+
 ---
 
 ## B bis. Installation sans Mac, payante (TestFlight)
@@ -179,6 +196,7 @@ Si votre Apple Watch est portée depuis longtemps, l'historique Santé des 90 de
 |---|---|
 | Sideloadly : « Maximum number of apps » / limite d'apps | Utilisez `AdaptiveCoach-gratuit.ipa` ; supprimez les autres apps installées avec le même identifiant Apple gratuit |
 | Sideloadly : erreur de connexion / 2FA | Mettez Sideloadly à jour, vérifiez que iTunes et iCloud viennent du site d'Apple, réessayez avec un identifiant Apple secondaire |
+| Adaptive Coach absent de Réglages › Santé, aucune fenêtre Santé | Droit HealthKit retiré par la signature (Sideloadly) : réinstallez avec xcross (B7) |
 | L'app ne s'ouvre plus (après 7 jours) | Signature expirée : refaites B4 étape 1, sans supprimer l'app |
 | *Failed to register bundle identifier* | Identifiant déjà pris : refaites l'étape A3 (rechercher-remplacer) avec un autre nom |
 | Capacité HealthKit / App Groups refusée (compte gratuit) | Essayez **Try Again** ; si Xcode refuse, l'adhésion Apple Developer est nécessaire pour cette capacité |
