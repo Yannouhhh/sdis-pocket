@@ -25,13 +25,13 @@ struct SettingsView: View {
                     Button(model.isImportingHistory ? "Import en cours…" : "Réimporter 12 mois d'historique") {
                         Task { await model.authorizeAndImportHistory() }
                     }
+                    .disabled(model.isImportingHistory)
                     Button("Diagnostic Apple Santé") { Task { await model.runHealthDiagnostic() } }
                     if let d = model.healthDiagnostic {
                         Text(d.title).font(.subheadline.bold()).foregroundStyle(d.verdict == .ok ? .green : .orange)
                         if !d.advice.isEmpty { Text(d.advice).font(.caption) }
                         ForEach(d.details, id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary) }
                     }
-                    .disabled(model.isImportingHistory)
                     if let h = model.historySummary {
                         ForEach(h.lines, id: \.self) { Text($0).font(.caption) }
                     }
