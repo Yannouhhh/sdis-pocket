@@ -122,7 +122,12 @@ Cause (constatée) : Sideloadly signe l'app **sans demander à Apple d'activer H
 4. `xcross auth --apple-id votre@adresse` : mot de passe puis code à deux facteurs (identifiant Apple secondaire conseillé ;
    xcross utilise un service tiers « anisette » pour simuler un appareil Apple — votre mot de passe n'y est pas envoyé selon sa documentation).
 5. iPhone branché et déverrouillé. Sous iOS 17 ou plus, dans un PowerShell **administrateur** : `xcross tunnel` (laissez-le ouvert).
-6. Dans un autre PowerShell : `xcross install C:\Users\VOUS\Downloads\AdaptiveCoach-gratuit.ipa`
+6. Dans un autre PowerShell : `xcross install C:\Users\VOUS\Downloads\AdaptiveCoach-iphone.ipa`
+   (choix de l'identifiant : **1**, préfixé). xcross ne sait pas signer une app Apple Watch intégrée
+   (« unsupported nested code directory "Watch" ») : utilisez la version **iPhone seule** de la Release.
+   Si le serveur anisette par défaut renvoie une erreur 502 : testez les serveurs de la liste SideStore
+   (github.com/SideStore/anisette-servers) et ajoutez `--anisette-url https://…` à `xcross auth`, puis
+   `$env:XCROSS_ANISETTE_URL = "https://…"` avant `xcross install`.
 7. Ouvrez l'app › étape Apple Santé › « Autoriser et importer » : **la fenêtre Santé doit s'afficher**.
 
 Incertitudes : la documentation de xcross ne mentionne pas l'app Apple Watch (elle peut être ignorée ou refusée) ; si `install` refuse le fichier `.ipa`,
