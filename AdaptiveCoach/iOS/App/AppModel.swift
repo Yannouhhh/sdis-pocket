@@ -378,7 +378,9 @@ final class AppModel: ObservableObject {
         let alreadyPosted = posted.map { cal.isDate($0, inSameDayAs: now) } ?? false
         // Mode « montre d'abord » (Apple Watch Ultra) : la montre calcule et notifie elle-même ; l'iPhone se tait
         // pour éviter les doublons (iOS relaie sinon ses notifications sur la montre).
-        if profile.watchFirstMorning {
+        // Sans app montre installée (ex. installation par un identifiant Apple gratuit), c'est l'iPhone qui notifie :
+        // iOS relaie la notification sur la montre quand l'iPhone est verrouillé et la montre au poignet.
+        if profile.watchFirstMorning && ConnectivityService.shared.watchAppInstalled {
             if let tomorrow = cal.date(byAdding: .day, value: 1, to: today) {
                 UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [NotificationService.morningID(for: tomorrow)])
             }

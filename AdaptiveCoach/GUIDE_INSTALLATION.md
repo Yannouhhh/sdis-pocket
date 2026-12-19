@@ -130,8 +130,14 @@ Cause (constatée) : Sideloadly signe l'app **sans demander à Apple d'activer H
    `$env:XCROSS_ANISETTE_URL = "https://…"` avant `xcross install`.
 7. Ouvrez l'app › étape Apple Santé › « Autoriser et importer » : **la fenêtre Santé doit s'afficher**.
 
-Incertitudes : la documentation de xcross ne mentionne pas l'app Apple Watch (elle peut être ignorée ou refusée) ; si `install` refuse le fichier `.ipa`,
-renommez-le en `.zip`, décompressez-le et passez le dossier `Payload\AdaptiveCoach.app`. Renouvellement : relancez l'étape 6 avant 7 jours.
+**Constaté (décembre 2026) :** xcross refuse l'app Apple Watch intégrée ; Sideloadly, avec un identifiant Apple gratuit,
+la retire volontairement (« Watch apps are currently supported for paid developer accounts only »). **Avec un compte gratuit
+et sans Mac, l'app Adaptive Coach ne peut donc pas être installée sur la montre.** La notification du matin est alors calculée
+par l'iPhone et relayée sur la montre ; le cardio guidé passe par l'app Exercice (WorkoutKit).
+
+**Renouvellement (tous les 7 jours), sans perdre Apple Santé :** une fois les identifiants préparés par xcross (HealthKit activé),
+Sideloadly peut réinstaller : *Advanced Options* › décocher *Use automatic bundle ID* › saisir l'identifiant préfixé
+(`XCR-<équipe>.fr.yannouh.adaptivecoach`, affiché par xcross) › Start. Vérifiez ensuite Profil › *Diagnostic Apple Santé*.
 
 ---
 

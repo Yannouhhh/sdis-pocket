@@ -92,7 +92,9 @@ struct WatchModeFields: View {
                 model.sendBundleToWatch()
             }), displayedComponents: .hourAndMinute)
         } header: { Text("Notification du matin") } footer: {
-            Text(model.profile.watchFirstMorning
+            Text(!ConnectivityService.shared.watchAppInstalled
+                 ? "App Adaptive Coach absente de la montre : l'iPhone calcule la séance dès que la nuit est synchronisée et envoie la notification, relayée sur la montre (iPhone verrouillé, montre au poignet). Rappel à l'heure de secours si iOS n'a pas réveillé l'app à temps."
+                 : model.profile.watchFirstMorning
                  ? "Recommandé avec une Apple Watch Ultra : dès que la nuit est enregistrée, la montre lit votre sommeil, votre VFC et votre FC de repos, calcule la récupération et vous propose la séance, même sans iPhone à proximité. watchOS limite les réveils en arrière-plan : l'heure exacte n'est pas garantie, d'où l'heure de secours."
                  : "L'iPhone calcule la séance quand la montre a synchronisé la nuit, puis la notification est relayée sur la montre. Rappel à l'heure de secours si iOS n'a pas réveillé l'app à temps.")
         }

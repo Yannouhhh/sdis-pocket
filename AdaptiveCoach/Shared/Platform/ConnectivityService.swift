@@ -23,6 +23,15 @@ final class ConnectivityService: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
+    #if os(iOS)
+    /// Vrai si l'app Adaptive Coach est réellement installée sur une Apple Watch jumelée
+    /// (faux, par exemple, quand l'outil d'installation a retiré l'app montre).
+    var watchAppInstalled: Bool {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return false }
+        return WCSession.default.isPaired && WCSession.default.isWatchAppInstalled
+    }
+    #endif
+
     private var canSendToCounterpart: Bool {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return false }
         #if os(iOS)
