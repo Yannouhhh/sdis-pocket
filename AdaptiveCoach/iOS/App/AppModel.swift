@@ -24,6 +24,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var adaptation: AdaptationState?
     @Published private(set) var historySummary: HistorySummary?
     @Published private(set) var isImportingHistory = false
+    @Published private(set) var healthDiagnostic: HealthDiagnostic?
     private(set) var adaptationInput: AdaptationInput?
 
     private var refreshTask: Task<Void, Never>?
@@ -320,6 +321,19 @@ final class AppModel: ObservableObject {
         historySummary = summary
         UserDefaults.standard.set(try? JSONEncoder().encode(summary), forKey: "historySummary")
         return summary
+    }
+
+    /// Demande l'autorisation Santé, importe l'historique et diagnostique un import vide.
+    func authorizeAndImportHistory() async {
+        var authError: Error?
+        do { try await HealthKitService.shared.requestAuthorization() } catch { authError = error }
+        await importHistory()
+        await runHealthDiagnostic(authorizationError: authError)
+        await refresh(force: true)
+    }
+
+    func runHealthDiagnostic(authorizationError: Error? = nil) async {
+        healthDiagnostic = await HealthDiagnostics.run(authorizationError: authorizationError)
     }
 
     /// Applique les suggestions de l'import (niveau, sports cardio préférés) : modifiables ensuite.

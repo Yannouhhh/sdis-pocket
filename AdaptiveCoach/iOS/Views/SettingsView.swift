@@ -23,7 +23,13 @@ struct SettingsView: View {
                 }
                 Section("Historique Apple Santé") {
                     Button(model.isImportingHistory ? "Import en cours…" : "Réimporter 12 mois d'historique") {
-                        Task { await model.importHistory() }
+                        Task { await model.authorizeAndImportHistory() }
+                    }
+                    Button("Diagnostic Apple Santé") { Task { await model.runHealthDiagnostic() } }
+                    if let d = model.healthDiagnostic {
+                        Text(d.title).font(.subheadline.bold()).foregroundStyle(d.verdict == .ok ? .green : .orange)
+                        if !d.advice.isEmpty { Text(d.advice).font(.caption) }
+                        ForEach(d.details, id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary) }
                     }
                     .disabled(model.isImportingHistory)
                     if let h = model.historySummary {
@@ -31,7 +37,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("Autorisations") {
-                    Button("Apple Santé") { Task { try? await HealthKitService.shared.requestAuthorization(); await model.refresh(force: true) } }
+                    Button("Apple Santé") { Task { await model.authorizeAndImportHistory() } }
                     Button("Notifications") { Task { _ = await NotificationService.requestAuthorization() } }
                     Button("Entraînements programmés (WorkoutKit)") { Task { status = await WorkoutKitService.shared.requestAuthorization() ? "WorkoutKit autorisé." : "WorkoutKit non autorisé." } }
                     if let status { Text(status).font(.caption) }

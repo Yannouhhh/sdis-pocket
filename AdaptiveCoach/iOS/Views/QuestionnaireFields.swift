@@ -117,3 +117,25 @@ struct HistorySummaryCard: View {
         }
     }
 }
+
+/// Explique pourquoi l'import Apple Santé est vide et quoi faire.
+struct HealthDiagnosticCard: View {
+    let diagnostic: HealthDiagnostic
+    @State private var showDetails = false
+
+    var body: some View {
+        Card(title: diagnostic.title, systemImage: "exclamationmark.triangle.fill") {
+            Text(diagnostic.advice).font(.footnote)
+            if diagnostic.verdict == .readDenied || diagnostic.verdict == .notRequested,
+               let url = URL(string: "x-apple-health://") {
+                Link("Ouvrir l'app Santé", destination: url).font(.footnote.bold())
+            }
+            DisclosureGroup("Détails techniques", isExpanded: $showDetails) {
+                ForEach(diagnostic.details, id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary) }
+            }
+            .font(.footnote)
+            ShareLink("Copier le diagnostic", item: ([diagnostic.title] + diagnostic.details).joined(separator: "\n"))
+                .font(.footnote)
+        }
+    }
+}

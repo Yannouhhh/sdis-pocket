@@ -76,9 +76,8 @@ struct OnboardingView: View {
                 Button {
                     working = true
                     Task {
-                        try? await HealthKitService.shared.requestAuthorization()
+                        await model.authorizeAndImportHistory()
                         healthAsked = true
-                        await model.importHistory()
                         working = false
                     }
                 } label: {
@@ -88,6 +87,7 @@ struct OnboardingView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(working)
                 if working { Text("Lecture de l'historique… (quelques secondes)").font(.caption).foregroundStyle(.secondary) }
+                if let d = model.healthDiagnostic, d.verdict != .ok { HealthDiagnosticCard(diagnostic: d) }
                 if let s = model.historySummary { HistorySummaryCard(summary: s) }
                 Text("Les références personnelles (7, 28 et 90 jours) sont calculées dès cet import : les recommandations sont personnalisées dès le premier jour si la montre a été portée la nuit.")
                     .font(.caption).foregroundStyle(.secondary)
