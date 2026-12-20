@@ -87,6 +87,17 @@ final class AdaptationTests: XCTestCase {
         XCTAssertLessThan(s.volumeFactor, 1)
     }
 
+    func testImportedHistoryIsNotJudgedBeforeProgramStart() {
+        var p = ProfileData()
+        p.availability = WeeklyAvailability(minutesByWeekday: [2: 60, 3: 60, 4: 60, 5: 60, 6: 60, 7: 60, 1: 0])
+        let sparse = regularWorkouts().filter { $0.sessionKind == .enduranceRun }   // historique Apple Santé
+        var inp = input(metrics: metrics(), workouts: sparse, scores: scores(70), profile: p)
+        inp.programStart = ProgramEngine.mondayOfWeek(today, calendar: cal)          // programme commencé cette semaine
+        let s = AdaptationEngine.state(inp, calendar: cal)
+        XCTAssertNotEqual(s.verdict, .consolidate)
+        XCTAssertEqual(s.volumeFactor, 1)
+    }
+
     func testForcedDeloadReachesSessionPlan() {
         let m = metrics()
         let r = ReadinessEngine.evaluate(ReadinessInput(day: today, now: now, history: m, workouts: [], checkIn: nil, shifts: [],

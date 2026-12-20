@@ -221,7 +221,8 @@ final class AppModel: ObservableObject {
         // Bilans hebdomadaire et mensuel → ajustements automatiques du programme.
         let scores = Dictionary(dailyReports.compactMap { e in e.recovery.map { (e.day, $0) } }, uniquingKeysWith: { a, _ in a })
         let adaptInput = AdaptationInput(now: now, profile: profile, workouts: all, sets: allSets, metrics: m, recoveryScores: scores,
-                                         maxHR: r.maxHRUsed, restingHR: r.restingHRUsed)
+                                         maxHR: r.maxHRUsed, restingHR: r.restingHRUsed,
+                                         programStart: profileEntity.programStart)
         adaptationInput = adaptInput
         adaptation = AdaptationEngine.state(adaptInput)
 

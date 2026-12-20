@@ -118,11 +118,14 @@ public struct AdaptationInput: Sendable {
     public var recoveryScores: [Date: Int]    // début de journée → score
     public var maxHR: Double
     public var restingHR: Double
+    /// Lundi de la semaine où le programme a commencé : l'assiduité n'est jugée qu'à partir de là
+    /// (les semaines importées d'Apple Santé ne comptent pas comme des séances « manquées »).
+    public var programStart: Date?
 
     public init(now: Date, profile: ProfileData, workouts: [WorkoutRecord], sets: [SetLog], metrics: [DailyMetrics],
-                recoveryScores: [Date: Int], maxHR: Double, restingHR: Double) {
+                recoveryScores: [Date: Int], maxHR: Double, restingHR: Double, programStart: Date? = nil) {
         self.now = now; self.profile = profile; self.workouts = workouts; self.sets = sets; self.metrics = metrics
-        self.recoveryScores = recoveryScores; self.maxHR = maxHR; self.restingHR = restingHR
+        self.recoveryScores = recoveryScores; self.maxHR = maxHR; self.restingHR = restingHR; self.programStart = programStart
     }
 }
 
@@ -357,9 +360,16 @@ public enum AdaptationEngine {
             s.reasons.append("Premières semaines : le programme s'adaptera à partir de vos résultats.")
             return s
         }
+        // Le programme doit couvrir la semaine passée pour la juger (sinon : rien à comparer).
+        if let ps = input.programStart.map({ ProgramEngine.mondayOfWeek($0, calendar: calendar) }), ps > lastMonday {
+            s.reasons.append("Premières semaines : le programme s'adaptera à partir de vos résultats.")
+            if ot.level == 1, let sig = ot.signals.first { s.reasons.append("À surveiller : " + sig) }
+            return s
+        }
+        let programCoversPrev = input.programStart.map { ProgramEngine.mondayOfWeek($0, calendar: calendar) <= prevMonday } ?? true
         let last = weeklyReview(weekStart: lastMonday, input: input, calendar: calendar)
         let prev = weeklyReview(weekStart: prevMonday, input: input, calendar: calendar)
-        if last.adherence < 0.6 && prev.adherence < 0.6 {
+        if programCoversPrev && last.adherence < 0.6 && prev.adherence < 0.6 {
             s.verdict = .consolidate; s.volumeFactor = 0.9
             s.reasons.insert("Deux semaines sous 60 % du programme : séances raccourcies (−10 %) pour coller à votre disponibilité réelle.", at: 0)
         } else if last.verdict == .progress && ot.level == 0 {

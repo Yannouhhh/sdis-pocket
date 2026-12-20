@@ -127,7 +127,12 @@ public enum CoachEngine {
 
         // 4. Disponibilité
         if available < 15 {
-            return make(.rest, mod: .normal, extraReasons: ["Pas de disponibilité aujourd'hui selon vos réglages."])
+            // Le conseil lié au score (« séance prévue… ») n'a pas de sens un jour sans séance prévue.
+            if let s = score, let b = band, let i = reasons.firstIndex(where: { $0.hasPrefix("Récupération \(s)/100") }) {
+                reasons[i] = "Récupération \(s)/100 — \(b.label.lowercased())."
+            }
+            return make(.rest, mod: .normal, title: "Repos (jour non disponible)",
+                        extraReasons: ["Pas de disponibilité aujourd'hui selon vos réglages (Profil › Disponibilités). Une marche ou de la mobilité restent possibles."])
         }
 
         // 5. Gardes
