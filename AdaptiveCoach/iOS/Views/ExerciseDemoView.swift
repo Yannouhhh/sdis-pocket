@@ -53,7 +53,7 @@ struct ExerciseDemoView: View {
                 if frames.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "figure.strengthtraining.functional").font(.system(size: 48)).foregroundStyle(Theme.accent)
-                        Text("Pas d'illustration embarquée pour cet exercice : utilisez les vidéos ci-dessous.")
+                        Text("Pas d'illustration pour cet exercice : suivez les étapes détaillées ci-dessous ou les vidéos.")
                             .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical)
@@ -65,16 +65,40 @@ struct ExerciseDemoView: View {
                 }
             }
             if let e = exercise {
-                Section("Consigne") {
-                    Text(e.cue)
+                Section("En bref") {
+                    Text(e.cue).font(.subheadline.bold())
                     LabeledContent("Mouvement", value: e.pattern.label)
                     LabeledContent("Muscles", value: e.primaryMuscles.map(\.label).joined(separator: ", "))
-                    if !e.stressedRegions.isEmpty {
-                        Text("Zones sollicitées : \(e.stressedRegions.map(\.label).joined(separator: ", ")). Arrêtez en cas de douleur vive.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
                 }
             }
+            if let g = ExerciseGuides.guide(for: exerciseID) {
+                Section("Installation") { Text(g.setup) }
+                Section("Exécution, étape par étape") {
+                    ForEach(Array(g.steps.enumerated()), id: \.offset) { i, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(i + 1)").font(.subheadline.bold().monospacedDigit())
+                                .frame(width: 22, height: 22).background(Circle().fill(Theme.accent)).foregroundStyle(.black)
+                            Text(step)
+                        }
+                    }
+                }
+                Section("Respiration") { Label(g.breathing, systemImage: "wind") }
+                Section("Erreurs fréquentes") {
+                    ForEach(g.mistakes, id: \.self) { m in
+                        Label(m, systemImage: "xmark.octagon.fill").symbolRenderingMode(.multicolor)
+                    }
+                }
+                if let easier = g.easier {
+                    Section("Trop difficile ou douloureux ?") { Label(easier, systemImage: "arrow.down.circle") }
+                }
+            }
+            if let e = exercise, !e.stressedRegions.isEmpty {
+                Section {
+                    Text("Zones sollicitées : \(e.stressedRegions.map(\.label).joined(separator: ", ")). Arrêtez en cas de douleur vive, de vertige ou d'essoufflement anormal.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Section("Intensité") { EffortScaleLink() }
             Section {
                 if let url = ExerciseMedia.videoSearchURL(for: name) {
                     Link(destination: url) {
@@ -112,6 +136,61 @@ struct ExerciseDemoView: View {
                     if paused { manualFrame += 1 } else { manualFrame = auto; paused = true }
                 }
                 .accessibilityLabel("Illustration de \(name), \(index == 0 ? "position de départ" : "position d'arrivée")")
+        }
+    }
+}
+
+/// Explication RIR / RPE.
+struct EffortScaleView: View {
+    var highlightRIR: Int?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            Section { Text(EffortScale.summary) }
+            Section("Correspondance") {
+                ForEach(EffortScale.table, id: \.rir) { row in
+                    let isCurrent = highlightRIR.map { "\($0)" == row.rir || ($0 >= 5 && row.rir == "5+") } ?? false
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading) {
+                            Text("RIR \(row.rir)").font(.headline.monospacedDigit())
+                            Text("RPE \(row.rpe)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        .frame(width: 70, alignment: .leading)
+                        Text(row.meaning).font(.subheadline)
+                    }
+                    .listRowBackground(isCurrent ? Theme.accent.opacity(0.25) : nil)
+                }
+            }
+            Section("En pratique") { Text(EffortScale.howTo) }
+            Section {
+                Text("Sur le dernier exercice ou en cas de doute, gardez plutôt une répétition de plus en réserve : la technique passe avant la charge.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("RIR et RPE")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Fermer") { dismiss() } }
+    }
+}
+
+struct EffortScaleLink: View {
+    var highlightRIR: Int? = nil
+    var compact = false
+    @State private var show = false
+
+    var body: some View {
+        Button { show = true } label: {
+            if compact {
+                Image(systemName: "info.circle").accessibilityLabel("Comprendre RIR et RPE")
+            } else {
+                Label("Comprendre RIR et RPE", systemImage: "info.circle")
+            }
+        }
+        .buttonStyle(.borderless)
+        .tint(Theme.accent)
+        .sheet(isPresented: $show) {
+            NavigationStack { EffortScaleView(highlightRIR: highlightRIR) }
         }
     }
 }

@@ -86,8 +86,13 @@ struct ExerciseRow: View {
                 Spacer()
                 Text(block.loadLabel).font(.headline.monospacedDigit()).foregroundStyle(Theme.accent)
             }
-            Text("\(block.sets) × \(block.repsLabel) · RIR \(block.targetRIR) (RPE \(block.targetRPE)) · récup. \(block.restSeconds) s")
+            Text("\(block.sets) × \(block.repsLabel) · récup. \(block.restSeconds) s")
                 .font(.subheadline)
+            if block.durationSeconds == nil { HStack(spacing: 6) {
+                Text("Intensité : \(EffortScale.shortLabel(rir: block.targetRIR)) (RIR \(block.targetRIR) · RPE \(block.targetRPE))")
+                    .font(.caption)
+                EffortScaleLink(highlightRIR: block.targetRIR, compact: true)
+            } }
             Text(block.loadNote).font(.caption).foregroundStyle(.secondary)
             if !block.cue.isEmpty { Text(block.cue).font(.caption).italic().foregroundStyle(.secondary) }
             ExerciseDemoButton(exerciseID: block.exerciseID, name: block.name)

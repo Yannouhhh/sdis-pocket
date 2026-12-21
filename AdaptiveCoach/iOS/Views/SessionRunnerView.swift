@@ -75,7 +75,11 @@ struct SessionRunnerView: View {
     func strengthSection(_ b: StrengthBlock) -> some View {
         Card(title: "Exercice \(blockIndex + 1)/\(blocks.count) · série \(setIndex + 1)/\(b.sets)", systemImage: "dumbbell.fill") {
             Text(b.name).font(.title2.bold())
-            Text("Objectif : \(b.repsLabel) · RIR \(b.targetRIR) · \(b.loadLabel)").font(.subheadline).foregroundStyle(.secondary)
+            Text("Objectif : \(b.repsLabel) · \(b.loadLabel)").font(.subheadline).foregroundStyle(.secondary)
+            if b.durationSeconds == nil { HStack(spacing: 6) {
+                Text("Arrêtez la série en pouvant encore en faire \(b.targetRIR) (RIR \(b.targetRIR))").font(.footnote).foregroundStyle(.secondary)
+                EffortScaleLink(highlightRIR: b.targetRIR, compact: true)
+            } }
             if !b.cue.isEmpty { Text(b.cue).font(.footnote).italic().foregroundStyle(.secondary) }
             ExerciseDemoButton(exerciseID: b.exerciseID, name: b.name)
             if b.durationSeconds == nil {
@@ -84,7 +88,7 @@ struct SessionRunnerView: View {
                 }
                 Stepper(value: $reps, in: 0...50) { Text("Répétitions : \(reps)").font(.headline.monospacedDigit()) }
                 VStack(alignment: .leading) {
-                    Text("Répétitions en réserve (RIR)").font(.subheadline)
+                    Text("Combien en auriez-vous encore fait ? (RIR)").font(.subheadline)
                     Picker("RIR", selection: $rir) { ForEach(0...5, id: \.self) { Text($0 == 5 ? "5+" : "\($0)").tag($0) } }
                         .pickerStyle(.segmented)
                 }
