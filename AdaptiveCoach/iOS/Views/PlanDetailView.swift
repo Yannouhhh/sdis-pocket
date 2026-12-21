@@ -90,6 +90,7 @@ struct ExerciseRow: View {
                 .font(.subheadline)
             Text(block.loadNote).font(.caption).foregroundStyle(.secondary)
             if !block.cue.isEmpty { Text(block.cue).font(.caption).italic().foregroundStyle(.secondary) }
+            ExerciseDemoButton(exerciseID: block.exerciseID, name: block.name)
             if !block.alternatives.isEmpty {
                 Text("Alternatives : " + block.alternatives.joined(separator: ", ")).font(.caption2).foregroundStyle(.tertiary)
             }

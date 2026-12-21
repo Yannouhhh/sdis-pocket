@@ -77,6 +77,7 @@ struct SessionRunnerView: View {
             Text(b.name).font(.title2.bold())
             Text("Objectif : \(b.repsLabel) · RIR \(b.targetRIR) · \(b.loadLabel)").font(.subheadline).foregroundStyle(.secondary)
             if !b.cue.isEmpty { Text(b.cue).font(.footnote).italic().foregroundStyle(.secondary) }
+            ExerciseDemoButton(exerciseID: b.exerciseID, name: b.name)
             if b.durationSeconds == nil {
                 Stepper(value: $load, in: 0...400, step: 0.5) {
                     Text("Charge : \(load == 0 ? "PDC" : Formatting.kg(load))").font(.headline.monospacedDigit())
