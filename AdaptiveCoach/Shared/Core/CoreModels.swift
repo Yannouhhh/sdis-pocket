@@ -458,6 +458,8 @@ public struct ProfileData: Codable, Equatable, Sendable {
     public var maxPushUps: Int?
     /// La montre calcule et notifie la séance du matin elle-même (Apple Watch Ultra : sans iPhone).
     public var watchFirstMorning: Bool
+    /// Matériel disponible à la caserne : appliqué automatiquement les jours de garde (nil = matériel habituel).
+    public var dutyEquipment: [Equipment]?
 
     public init(firstName: String = "", birthYear: Int = 1990, isMale: Bool = true, bodyMassKg: Double = 75, heightCm: Double = 178,
                 level: FitnessLevel = .intermediate, goals: [Goal] = [.firefighterReadiness, .generalFitness],
@@ -466,7 +468,8 @@ public struct ProfileData: Codable, Equatable, Sendable {
                 firefighterMode: Bool = true, preferredCardio: [SportKind] = [.running, .cycling, .rowing],
                 availability: WeeklyAvailability = WeeklyAvailability(), notificationHour: Int = 7, notificationMinute: Int = 0,
                 knownMaxes: [String: Double] = [:], trainingYears: Double? = nil, injuryHistory: [BodyRegion] = [],
-                fiveKmMinutes: Double? = nil, maxPullUps: Int? = nil, maxPushUps: Int? = nil, watchFirstMorning: Bool = true) {
+                fiveKmMinutes: Double? = nil, maxPullUps: Int? = nil, maxPushUps: Int? = nil, watchFirstMorning: Bool = true,
+                dutyEquipment: [Equipment]? = nil) {
         self.firstName = firstName; self.birthYear = birthYear; self.isMale = isMale; self.bodyMassKg = bodyMassKg
         self.heightCm = heightCm; self.level = level; self.goals = goals; self.equipment = equipment
         self.sleepNeedHours = sleepNeedHours; self.maxHROverride = maxHROverride; self.restingHROverride = restingHROverride
@@ -475,6 +478,7 @@ public struct ProfileData: Codable, Equatable, Sendable {
         self.knownMaxes = knownMaxes; self.trainingYears = trainingYears; self.injuryHistory = injuryHistory
         self.fiveKmMinutes = fiveKmMinutes; self.maxPullUps = maxPullUps; self.maxPushUps = maxPushUps
         self.watchFirstMorning = watchFirstMorning
+        self.dutyEquipment = dutyEquipment
     }
 
     /// Décodage tolérant : un profil enregistré par une version antérieure (champs absents) reste lisible.
@@ -504,6 +508,7 @@ public struct ProfileData: Codable, Equatable, Sendable {
         maxPullUps = try c.decodeIfPresent(Int.self, forKey: .maxPullUps)
         maxPushUps = try c.decodeIfPresent(Int.self, forKey: .maxPushUps)
         watchFirstMorning = try c.decodeIfPresent(Bool.self, forKey: .watchFirstMorning) ?? true
+        dutyEquipment = try c.decodeIfPresent([Equipment].self, forKey: .dutyEquipment)
     }
 
     public var primaryGoal: Goal { goals.first ?? .generalFitness }

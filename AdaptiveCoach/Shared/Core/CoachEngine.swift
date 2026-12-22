@@ -12,20 +12,34 @@ public struct CoachContext: Sendable {
     public var doneSlotsThisWeek: [SlotCategory]
     public var forcedKind: SessionKind?        // choix manuel de l'utilisateur (alternative)
     public var adaptation: AdaptationState?    // bilan hebdomadaire / mensuel
+    /// Matériel disponible aujourd'hui (remplace celui du profil pour la journée ; nil = matériel habituel).
+    public var equipmentToday: [Equipment]?
 
     public init(now: Date, report: ReadinessReport, profile: ProfileData, programStart: Date, checkIn: CheckInData?,
                 shifts: [ShiftData], workouts: [WorkoutRecord], setHistory: [SetLog], doneSlotsThisWeek: [SlotCategory],
-                forcedKind: SessionKind? = nil, adaptation: AdaptationState? = nil) {
+                forcedKind: SessionKind? = nil, adaptation: AdaptationState? = nil, equipmentToday: [Equipment]? = nil) {
         self.now = now; self.report = report; self.profile = profile; self.programStart = programStart; self.checkIn = checkIn
         self.shifts = shifts; self.workouts = workouts; self.setHistory = setHistory; self.doneSlotsThisWeek = doneSlotsThisWeek
-        self.forcedKind = forcedKind; self.adaptation = adaptation
+        self.forcedKind = forcedKind; self.adaptation = adaptation; self.equipmentToday = equipmentToday
     }
 }
 
 /// Coach adaptatif : règles explicites, ordonnées, toutes justifiées dans `reasons`.
 /// Aucun appel réseau, aucune IA externe : tout est calculé sur l'appareil.
 public enum CoachEngine {
-    public static func recommend(_ ctx: CoachContext, calendar: Calendar = .current) -> SessionPlan {
+    public static func recommend(_ input: CoachContext, calendar: Calendar = .current) -> SessionPlan {
+        var ctx = input
+        var equipmentNote: String?
+        let today0 = calendar.startOfDay(for: input.now)
+        let today1 = calendar.date(byAdding: .day, value: 1, to: today0) ?? today0
+        let dutyToday = input.shifts.contains { $0.start >= today0 && $0.start < today1 }
+        if let today = input.equipmentToday {
+            ctx.profile.equipment = Array(Set(today).union([.bodyweight]))
+            equipmentNote = EquipmentPresets.note(for: ctx.profile.equipment)
+        } else if dutyToday, let duty = input.profile.dutyEquipment {
+            ctx.profile.equipment = Array(Set(duty).union([.bodyweight]))
+            equipmentNote = EquipmentPresets.note(for: ctx.profile.equipment).replacingOccurrences(of: "Matériel du jour", with: "Matériel de garde")
+        }
         let day = calendar.startOfDay(for: ctx.now)
         let rec = ctx.report.recovery
         let score = rec.score
@@ -51,6 +65,7 @@ public enum CoachEngine {
         if let sleep = rec.sleep.duration { reasons.append("Sommeil : \(Formatting.hours(sleep)).") }
         if let t = rec.hrvTrendText { reasons.append(t) }
         reasons.append(position.label + ".")
+        if let n = equipmentNote { reasons.append(n) }
         if let a = adapt, a.verdict != .maintain || a.emphasis != nil || a.overtraining.level > 0 {
             reasons.append(a.summary)
             reasons.append(contentsOf: a.reasons.prefix(2))
@@ -131,8 +146,13 @@ public enum CoachEngine {
             if let s = score, let b = band, let i = reasons.firstIndex(where: { $0.hasPrefix("Récupération \(s)/100") }) {
                 reasons[i] = "Récupération \(s)/100 — \(b.label.lowercased())."
             }
-            return make(.rest, mod: .normal, title: "Repos (jour non disponible)",
-                        extraReasons: ["Pas de disponibilité aujourd'hui selon vos réglages (Profil › Disponibilités). Une marche ou de la mobilité restent possibles."])
+            var restPlan = make(.rest, mod: .normal, title: "Repos (jour non disponible)",
+                                extraReasons: ["Pas de disponibilité aujourd'hui selon vos réglages (Profil › Disponibilités). Envie de vous entraîner quand même ? Touchez « M’entraîner quand même » et, si besoin, « Matériel aujourd’hui »."])
+            let tpl = ProgramEngine.weeklyTemplate(profile: ctx.profile, emphasis: adapt?.emphasis)
+            let left = ProgramEngine.remainingSlots(template: tpl, doneThisWeek: ctx.doneSlotsThisWeek)
+            restPlan.alternativeKinds = alternatives(excluding: .rest, remaining: left.isEmpty ? [.strengthFull, .endurance] : left,
+                                                     ctx: ctx, pains: pains, day: day, position: position, band: band)
+            return restPlan
         }
 
         // 5. Gardes

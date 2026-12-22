@@ -220,6 +220,7 @@ struct PlanCard: View {
                 }
             }
             .buttonStyle(.plain)
+            EquipmentTodayMenu()
             if !plan.isRest {
                 HStack {
                     Button {
@@ -245,10 +246,60 @@ struct PlanCard: View {
                         Button(k.label) { model.chooseAlternative(k) }
                     }
                 } label: {
-                    Label("Proposer une autre séance", systemImage: "arrow.triangle.2.circlepath").font(.footnote)
+                    Label(plan.isRest ? "M'entraîner quand même" : "Proposer une autre séance", systemImage: "arrow.triangle.2.circlepath").font(.footnote)
                 }
             }
             if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+/// Choix rapide du matériel disponible aujourd'hui ; la séance est recalculée immédiatement.
+struct EquipmentTodayMenu: View {
+    @EnvironmentObject var model: AppModel
+    @State private var showCustom = false
+
+    var body: some View {
+        Menu {
+            Button { model.setEquipmentToday(nil) } label: { Label("Habituel (Profil)", systemImage: "house") }
+            Button { model.setEquipmentToday(EquipmentPresets.none) } label: { Label("Sans matériel (poids du corps)", systemImage: "figure.cooldown") }
+            if let duty = model.profile.dutyEquipment {
+                Button { model.setEquipmentToday(duty) } label: { Label("Matériel de garde", systemImage: "flame") }
+            }
+            Button { showCustom = true } label: { Label("Personnaliser…", systemImage: "slider.horizontal.3") }
+        } label: {
+            Label("Matériel aujourd'hui : \(model.equipmentTodayLabel)", systemImage: "dumbbell").font(.footnote.bold())
+        }
+        .tint(Theme.accent)
+        .sheet(isPresented: $showCustom) { NavigationStack { CustomEquipmentTodayView() } }
+    }
+}
+
+struct CustomEquipmentTodayView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection: Set<Equipment> = []
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(Equipment.allCases.filter { $0 != .bodyweight }, id: \.self) { e in
+                    Toggle(e.label, isOn: Binding(get: { selection.contains(e) }, set: { on in
+                        if on { selection.insert(e) } else { selection.remove(e) }
+                    }))
+                }
+            } footer: { Text("Valable aujourd'hui seulement. Le poids du corps est toujours inclus.") }
+        }
+        .navigationTitle("Matériel aujourd'hui")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Valider") { model.setEquipmentToday(Array(selection.union([.bodyweight]))); dismiss() }
+            }
+        }
+        .onAppear {
+            selection = Set(model.dayOverride.current.equipment ?? model.profile.equipment).subtracting([.bodyweight])
         }
     }
 }

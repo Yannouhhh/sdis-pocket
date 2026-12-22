@@ -126,7 +126,7 @@ public enum ExerciseLibrary {
            cue: "Lombaires collées au sol."),
         ex("pallof", "Pallof press", .core, [.core], [[.bands], [.cableMachine]], [], compound: false, loaded: false, diff: 1,
            cue: "Résistez à la rotation."),
-        ex("ab_rollout", "Roulette abdominale", .core, [.core], [[.barbell], [.bodyweight]], [.lowerBack, .shoulder], compound: false, loaded: false, diff: 2,
+        ex("ab_rollout", "Roulette abdominale", .core, [.core], [[.barbell]], [.lowerBack, .shoulder], compound: false, loaded: false, diff: 2,
            cue: "Bassin en rétroversion, aller seulement jusqu'où le dos reste neutre."),
         // Préhension / portés (spécifique pompier)
         ex("farmer_carry", "Marche du fermier", .carry, [.forearms, .core, .shoulders], [[.dumbbells], [.kettlebell]], [.wrist], timed: true, inc: 2, diff: 1, ff: true,
@@ -160,6 +160,15 @@ public enum ExerciseLibrary {
            cue: "Lent et contrôlé : stabilité de l'épaule."),
         ex("row_sprint", "Sprint rameur", .conditioning, [.fullBody], [[.rower]], [.lowerBack], loaded: false, timed: true, diff: 1, ff: true,
            cue: "Jambes-buste-bras, puis retour inverse."),
+        // Sans matériel
+        ex("sl_rdl", "Soulevé de terre unijambiste", .hinge, [.hamstrings, .glutes, .core], [[.bodyweight], [.dumbbells], [.kettlebell]], [.lowerBack, .ankle], loaded: false, diff: 2,
+           cue: "Bassin horizontal, la jambe arrière et le buste basculent ensemble."),
+        ex("pike_push_up", "Pompes piquées (épaules)", .verticalPush, [.shoulders, .triceps], [[.bodyweight]], [.shoulder, .wrist], loaded: false, diff: 2,
+           cue: "Hanches hautes, la tête descend entre les mains."),
+        ex("table_row", "Rowing sous une table", .horizontalPull, [.back, .biceps], [[.bodyweight]], [.shoulder], loaded: false, diff: 1,
+           cue: "Table lourde et stable uniquement ; corps gainé, poitrine vers le bord."),
+        ex("prone_w_pull", "Tirage dorsal allongé (Superman W)", .verticalPull, [.back, .shoulders], [[.bodyweight]], [.lowerBack], compound: false, loaded: false, diff: 1,
+           cue: "Bras décollés, coudes tirés vers les côtes, omoplates serrées 2 s."),
         // Mobilité
         ex("mob_thoracic", "Rotations thoraciques", .mobility, [.back], [[.bodyweight]], [], compound: false, loaded: false, diff: 1,
            cue: "Respiration lente, amplitude progressive."),
@@ -186,5 +195,18 @@ public enum ExerciseLibrary {
 
     public static func alternatives(for e: Exercise, equipment: Set<Equipment>, pains: [PainReport]) -> [Exercise] {
         all.filter { $0.id != e.id && $0.pattern == e.pattern && $0.isAvailable(with: equipment) && $0.isSafe(with: pains) }
+    }
+}
+
+/// Choix rapide du matériel disponible pour la journée.
+public enum EquipmentPresets {
+    /// Sans matériel : poids du corps uniquement (un escalier et une table/chaise solides suffisent pour certains exercices).
+    public static let none: [Equipment] = [.bodyweight]
+
+    public static func note(for equipment: [Equipment]) -> String {
+        let set = Set(equipment).subtracting([.bodyweight])
+        if set.isEmpty { return "Matériel du jour : aucun — séance adaptée au poids du corps." }
+        let names = Equipment.allCases.filter { set.contains($0) }.map { $0.label.lowercased() }
+        return "Matériel du jour : " + names.joined(separator: ", ") + " — séance adaptée."
     }
 }

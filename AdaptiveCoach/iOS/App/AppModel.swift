@@ -25,6 +25,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var historySummary: HistorySummary?
     @Published private(set) var isImportingHistory = false
     @Published private(set) var healthDiagnostic: HealthDiagnostic?
+    /// Choix du jour (matériel, séance choisie) : valable jusqu'à minuit.
+    @Published private(set) var dayOverride = DayOverride.load()
     private(set) var adaptationInput: AdaptationInput?
 
     private var refreshTask: Task<Void, Never>?
@@ -173,8 +175,43 @@ final class AppModel: ObservableObject {
     }
 
     /// L'utilisateur choisit une autre séance proposée.
+    /// Matériel disponible aujourd'hui (nil = habituel ; le matériel de garde s'applique alors automatiquement les jours de garde).
+    func setEquipmentToday(_ equipment: [Equipment]?) {
+        var o = dayOverride.current
+        o.equipment = equipment
+        dayOverride = o
+        o.save()
+        replanToday()
+    }
+
+    var equipmentTodayLabel: String {
+        if let e = dayOverride.current.equipment {
+            return Set(e).subtracting([.bodyweight]).isEmpty ? "Sans matériel" : "Personnalisé (\(Set(e).subtracting([.bodyweight]).count))"
+        }
+        let today0 = Calendar.current.startOfDay(for: Date())
+        let onDuty = shifts.contains { Calendar.current.isDate($0.start, inSameDayAs: today0) }
+        if onDuty && profile.dutyEquipment != nil { return "Matériel de garde" }
+        return "Habituel"
+    }
+
+    /// Recalcule la séance du jour en gardant la séance choisie manuellement, s'il y en a une.
+    private func replanToday() {
+        guard let report else { return }
+        reportEntity(for: Date()).planLocked = false
+        var p = CoachEngine.recommend(coachContext(report: report, forced: dayOverride.current.forcedKind))
+        if let current = plan, dayOverride.current.forcedKind != nil {
+            p.alternativeKinds = current.alternativeKinds
+        }
+        apply(plan: p, lock: false)
+        sendBundleToWatch()
+    }
+
     func chooseAlternative(_ kind: SessionKind) {
         guard let report else { return }
+        var o = dayOverride.current
+        o.forcedKind = kind == .rest ? nil : kind
+        dayOverride = o
+        o.save()
         let ctx = coachContext(report: report, forced: kind)
         var p = CoachEngine.recommend(ctx)
         p.alternativeKinds = plan?.alternativeKinds.filter { $0 != kind } ?? []
@@ -241,7 +278,7 @@ final class AppModel: ObservableObject {
         if entity.planLocked, let locked = entity.plan {
             newPlan = locked
         } else {
-            var p = CoachEngine.recommend(coachContext(report: r, forced: nil))
+            var p = CoachEngine.recommend(coachContext(report: r, forced: dayOverride.current.forcedKind))
             if let existing = entity.plan, existing.kind == p.kind { p.id = existing.id }   // identifiant stable dans la journée
             newPlan = p
         }
@@ -259,7 +296,7 @@ final class AppModel: ObservableObject {
         let done = workouts.filter { $0.start >= monday && $0.start < today }.compactMap(ProgramEngine.slot(for:))
         return CoachContext(now: now, report: r, profile: profile, programStart: profileEntity.programStart, checkIn: todayCheckIn(),
                             shifts: shifts, workouts: workouts, setHistory: allSets, doneSlotsThisWeek: done, forcedKind: forced,
-                            adaptation: adaptation)
+                            adaptation: adaptation, equipmentToday: dayOverride.current.equipment)
     }
 
     private func apply(plan p: SessionPlan, lock: Bool) {
@@ -453,5 +490,27 @@ final class AppModel: ObservableObject {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("adaptive-coach-export.json")
         try? data.write(to: url, options: .completeFileProtection)
         return url
+    }
+}
+
+/// Réglages valables uniquement pour la journée en cours (stockés localement).
+struct DayOverride: Codable, Equatable {
+    var day: Date = Calendar.current.startOfDay(for: Date())
+    var equipment: [Equipment]?
+    var forcedKind: SessionKind?
+
+    /// Version valable aujourd'hui (remise à zéro automatique le lendemain).
+    var current: DayOverride {
+        Calendar.current.isDateInToday(day) ? self : DayOverride()
+    }
+
+    static func load() -> DayOverride {
+        guard let d = UserDefaults.standard.data(forKey: "dayOverride"),
+              let o = try? JSONDecoder().decode(DayOverride.self, from: d) else { return DayOverride() }
+        return o.current
+    }
+
+    func save() {
+        if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: "dayOverride") }
     }
 }

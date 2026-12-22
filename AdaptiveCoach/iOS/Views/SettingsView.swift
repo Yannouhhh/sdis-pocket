@@ -11,6 +11,7 @@ struct SettingsView: View {
                 ProfileFields()
                 GoalsFields()
                 EquipmentFields()
+                DutyEquipmentFields()
                 AvailabilityFields()
                 ExperienceFields()
                 WatchModeFields()
@@ -128,6 +129,32 @@ struct EquipmentFields: View {
                     model.updateProfile { p in if on { if !p.equipment.contains(e) { p.equipment.append(e) } } else { p.equipment.removeAll { $0 == e } } }
                 }))
             }
+        }
+    }
+}
+
+/// Matériel de la caserne, appliqué automatiquement les jours de garde.
+struct DutyEquipmentFields: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Section {
+            Toggle("Matériel différent en garde", isOn: Binding(get: { model.profile.dutyEquipment != nil }, set: { on in
+                model.updateProfile { p in p.dutyEquipment = on ? (p.dutyEquipment ?? [.bodyweight]) : nil }
+            }))
+            if let duty = model.profile.dutyEquipment {
+                ForEach(Equipment.allCases.filter { $0 != .bodyweight }, id: \.self) { e in
+                    Toggle(e.label, isOn: Binding(get: { duty.contains(e) }, set: { on in
+                        model.updateProfile { p in
+                            var d = p.dutyEquipment ?? [.bodyweight]
+                            if on { if !d.contains(e) { d.append(e) } } else { d.removeAll { $0 == e } }
+                            p.dutyEquipment = d
+                        }
+                    }))
+                }
+            }
+        } header: { Text("Matériel en garde") } footer: {
+            Text("Utilisé automatiquement les jours où une garde est enregistrée (onglet Gardes). Vous pouvez toujours changer le matériel du jour depuis l'accueil.")
         }
     }
 }
