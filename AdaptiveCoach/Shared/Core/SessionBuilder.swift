@@ -55,6 +55,10 @@ public struct SessionBuilder {
 
     var equipment: Set<Equipment> { Set(profile.equipment) }
 
+    /// Numéro du jour : fait varier les exercices accessoires, les circuits et les formats cardio d'une séance à l'autre
+    /// (même résultat toute la journée, donc proposition stable si l'app recalcule).
+    var variationSeed: Int { Int((calendar.startOfDay(for: now).timeIntervalSince1970 / 86400).rounded()) }
+
     // MARK: Musculation et préparation physique
 
     struct Prescription { var sets: Int; var repsMin: Int; var repsMax: Int; var rir: Int; var rest: Int }
@@ -95,20 +99,32 @@ public struct SessionBuilder {
         return p
     }
 
-    /// Choisit un exercice de façon STABLE pendant un bloc (indispensable pour mesurer la progression).
-    func pick(_ pattern: MovementPattern, avoid: Set<String>, preferFirefighter: Bool = false) -> Exercise? {
+    /// Rôle d'un exercice dans la séance, qui fixe sa règle de variation.
+    enum Role { case main, accessory }
+
+    /// Choix d'un exercice :
+    /// - exercice principal : alterne entre 2 variantes d'une semaine à l'autre (A/B), assez stable pour suivre la progression
+    ///   (les charges sont suivies exercice par exercice) ;
+    /// - exercice accessoire : change à chaque séance parmi les 4 meilleures options disponibles.
+    func pick(_ pattern: MovementPattern, avoid: Set<String>, preferFirefighter: Bool = false, role: Role = .accessory, slot: Int = 0) -> Exercise? {
         var c = ExerciseLibrary.candidates(pattern: pattern, equipment: equipment, pains: pains, level: profile.level)
             .filter { !avoid.contains($0.id) }
-        if preferFirefighter && profile.firefighterMode {
-            let ff = c.filter(\.firefighter)
-            if !ff.isEmpty { c = ff }
-        }
         guard !c.isEmpty else { return nil }
-        // Les exercices composés et chargés en premier, puis rotation par bloc.
+        // Les exercices composés et chargés en premier ; en mode pompier, les exercices opérationnels passent devant.
         c.sort { ($0.usesExternalLoad ? 0 : 1, -$0.difficulty, $0.id) < ($1.usesExternalLoad ? 0 : 1, -$1.difficulty, $1.id) }
-        let rotation = position.block.rawValue + position.cycle * 3
-        let pool = Array(c.prefix(3))
-        var index = rotation % pool.count
+        if preferFirefighter && profile.firefighterMode {
+            c = c.filter(\.firefighter) + c.filter { !$0.firefighter }
+        }
+        var index: Int
+        let pool: [Exercise]
+        switch role {
+        case .main:
+            pool = Array(c.prefix(2))
+            index = (position.block.rawValue + position.cycle + position.weekIndex) % pool.count
+        case .accessory:
+            pool = Array(c.prefix(4))
+            index = (variationSeed + slot * 7 + pattern.rawValue.count) % pool.count
+        }
         // Stagnation sur 3 séances : on change de variante pour relancer la progression.
         if stalledExerciseIDs.contains(pool[index].id), pool.count > 1 { index = (index + 1) % pool.count }
         return pool[index]
@@ -154,11 +170,13 @@ public struct SessionBuilder {
             patterns = [(.horizontalPush, true, false), (.verticalPull, true, ff), (.verticalPush, false, false), (.horizontalPull, false, ff), (.core, false, false)]
             if ff { patterns.append((.grip, false, true)) }
         case .strengthFull:
-            let squatFirst = position.weekIndex % 2 == 0
+            let squatFirst = variationSeed % 2 == 0
             patterns = [(squatFirst ? .squat : .hinge, true, false), (.horizontalPush, true, false), (.verticalPull, true, ff),
                         (squatFirst ? .hinge : .lunge, false, ff), (.horizontalPull, false, false), (ff ? .carry : .core, false, ff)]
         case .gripCore:
-            patterns = [(.grip, false, true), (.carry, false, true), (.core, false, false), (.grip, false, true), (.core, false, false)]
+            patterns = variationSeed % 2 == 0
+                ? [(.grip, false, true), (.carry, false, true), (.core, false, false), (.grip, false, true), (.core, false, false)]
+                : [(.carry, false, true), (.core, false, false), (.grip, false, true), (.core, false, false), (.carry, false, true)]
         case .mobility, .activeRecovery:
             return mobilityBlocks(minutes: min(availableMinutes, 25))
         default:
@@ -167,7 +185,7 @@ public struct SessionBuilder {
         var used = Set<String>()
         var blocks: [StrengthBlock] = []
         for (i, p) in patterns.enumerated() {
-            guard let e = pick(p.0, avoid: used, preferFirefighter: p.2) else { continue }
+            guard let e = pick(p.0, avoid: used, preferFirefighter: p.2, role: p.1 ? .main : .accessory, slot: i) else { continue }
             used.insert(e.id)
             blocks.append(block(e, order: i, compound: p.1, mod: mod))
         }
@@ -176,7 +194,13 @@ public struct SessionBuilder {
 
     /// Circuit opérationnel : travail au temps, enchaîné, plusieurs tours.
     public func firefighterCircuit(mod: Modulation, availableMinutes: Int) -> [StrengthBlock] {
-        let patterns: [MovementPattern] = [.conditioning, .carry, .lunge, .conditioning, .hinge, .core]
+        // Trois circuits qui tournent d'une séance à l'autre (mêmes qualités, ordre et exercices différents).
+        let circuits: [[MovementPattern]] = [
+            [.conditioning, .carry, .lunge, .conditioning, .hinge, .core],
+            [.hinge, .conditioning, .squat, .carry, .horizontalPush, .core],
+            [.carry, .lunge, .conditioning, .horizontalPull, .conditioning, .grip],
+        ]
+        let patterns = circuits[variationSeed % circuits.count]
         var used = Set<String>()
         var blocks: [StrengthBlock] = []
         let work: Int
@@ -190,7 +214,7 @@ public struct SessionBuilder {
         if profile.level == .beginner { rounds = max(2, rounds - 1) }
         rounds = max(1, Int((Double(rounds) * mod.volumeFactor).rounded()))
         for (i, p) in patterns.enumerated() {
-            guard let e = pick(p, avoid: used, preferFirefighter: true) else { continue }
+            guard let e = pick(p, avoid: used, preferFirefighter: true, role: .accessory, slot: i) else { continue }
             used.insert(e.id)
             let rec = ProgressionEngine.recommend(exercise: e, repsMin: 8, repsMax: 12, targetRIR: 3, history: setHistory,
                                                   readinessFactor: mod.loadFactor, now: now, calendar: calendar)
@@ -205,8 +229,12 @@ public struct SessionBuilder {
     }
 
     func mobilityBlocks(minutes: Int) -> [StrengthBlock] {
-        let ids = ["mob_catcow", "mob_thoracic", "mob_hip_9090", "mob_couch", "mob_hamstring", "mob_ankle", "mob_shoulder", "glute_bridge", "dead_bug"]
-        let count = max(4, min(ids.count, minutes / 3))
+        let base = ["mob_catcow", "mob_thoracic", "mob_hip_9090", "mob_couch", "mob_hamstring", "mob_ankle", "mob_shoulder", "glute_bridge", "dead_bug"]
+        let count = max(4, min(base.count, minutes / 3))
+        // Le chat-vache ouvre toujours la séance ; le reste tourne d'une séance à l'autre.
+        let rest = Array(base.dropFirst())
+        let shift = variationSeed % rest.count
+        let ids = [base[0]] + Array(rest[shift...] + rest[..<shift])
         return ids.prefix(count).enumerated().compactMap { i, id in
             guard let e = ExerciseLibrary.byID[id], e.isSafe(with: pains) else { return nil }
             return StrengthBlock(order: i, exerciseID: e.id, name: e.name, sets: 2, repsMin: e.isTimed ? 1 : 8, repsMax: e.isTimed ? 1 : 10,
@@ -248,11 +276,15 @@ public struct SessionBuilder {
             var work: Double
             var rec: Double
             var zone: Int
+            // Trois formats par bloc, en rotation : même intensité visée, temps d'effort total proche.
+            let formats: [(Int, Double, Double, Int)]
             switch position.block {
-            case .foundation: reps = 4; work = 6; rec = 2; zone = 3
-            case .development: reps = 5; work = 3; rec = 2; zone = 4
-            case .intensification: reps = 10; work = 1; rec = 1; zone = 5
+            case .foundation: formats = [(4, 6, 2, 3), (3, 8, 2, 3), (6, 4, 1.5, 3)]
+            case .development: formats = [(5, 3, 2, 4), (8, 2, 1, 4), (4, 4, 2.5, 4)]
+            case .intensification: formats = [(10, 1, 1, 5), (6, 2, 2, 5), (12, 0.75, 1.25, 5)]
             }
+            let f = formats[variationSeed % formats.count]
+            reps = f.0; work = f.1; rec = f.2; zone = f.3
             var label = "Effort zone \(zone)"
             if vo2Focus && position.block != .foundation {
                 // Intervalles longs à 90–95 % FCmax (protocole « 4 × 4 » de Helgerud et al., 2007) puis 3 min.
@@ -290,9 +322,30 @@ public struct SessionBuilder {
             main = min(main * mod.volumeFactor, Double(availableMinutes - 10))
             main = max(10, main)
             let z = kind == .activeRecovery ? 1 : min(2, mod.maxZone)
-            return CardioPlan(sport: sport, warmup: step(0, .warmup, 5, zone: 1, "Mise en route"),
+            let wu = step(0, .warmup, 5, zone: 1, "Mise en route")
+            let cd = step(3, .cooldown, 5, zone: 1, "Retour au calme")
+            if z == 2 && kind != .longRun && main >= 25 {
+                switch variationSeed % 3 {
+                case 1:
+                    // Progressif : on finit en haut de zone 2.
+                    let a = (main * 0.6).rounded(), b = main.rounded() - a
+                    return CardioPlan(sport: sport, warmup: wu,
+                                      intervals: [step(1, .work, a, zone: 2, "Endurance fondamentale, allure facile"),
+                                                  step(2, .work, b, zone: 2, "Progressif : haut de zone 2, toujours en aisance respiratoire")],
+                                      repeats: 1, cooldown: cd)
+                case 2:
+                    // Endurance + lignes droites (accélérations courtes et relâchées, sans essoufflement).
+                    let block = (main / 6).rounded()
+                    return CardioPlan(sport: sport, warmup: step(0, .warmup, max(3, main.rounded() - block * 6 + 5), zone: 1, "Mise en route puis endurance facile"),
+                                      intervals: [step(1, .work, block - 0.5, zone: 2, "Endurance fondamentale"),
+                                                  step(2, .work, 0.5, zone: 3, "Accélération relâchée 20–30 s (technique, pas d'essoufflement)")],
+                                      repeats: 6, cooldown: cd)
+                default: break
+                }
+            }
+            return CardioPlan(sport: sport, warmup: wu,
                               intervals: [step(1, .work, main.rounded(), zone: z, z == 1 ? "Très facile, respiration nasale" : "Endurance fondamentale : conversation possible")],
-                              repeats: 1, cooldown: step(2, .cooldown, 5, zone: 1, "Retour au calme"))
+                              repeats: 1, cooldown: cd)
         }
     }
 

@@ -62,7 +62,8 @@ Estimation volontairement simple : l'Apple Watch ne fournit pas de mesure de str
 
 ### Programme et coach
 - Cycle de 12 semaines : Fondation (8–12 reps, endurance, seuil) → Développement (6–8 reps, intervalles 3 min Z4) → Intensification (4–6 reps, 30–60 s Z5, circuits).
-- Chaque bloc : semaines 1–3 progressives, semaine 4 allégée. Exercices stables dans un bloc.
+- Chaque bloc : semaines 1–3 progressives, semaine 4 allégée.
+- Variété : l'exercice principal alterne entre deux variantes d'une semaine à l'autre (charges suivies par exercice) ; les exercices accessoires, les circuits pompier, la mobilité et le format des séances cardio changent à chaque séance. La séance proposée la veille et non réalisée passe après les autres ; le type de séance fait il y a le plus longtemps est privilégié.
 - Ordre des règles du coach : choix manuel → maladie → douleur ≥ 7 → récupération < 35 → données insuffisantes → disponibilité → garde du jour → lendemain de garde de nuit →
   semaine terminée → 3 jours chargés ou récupération limitée (si marge dans la semaine) → créneau prioritaire compatible (récupération, ratio de charge, garde le lendemain,
   muscles < 48 h, temps) → repli endurance facile.

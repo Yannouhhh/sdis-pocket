@@ -77,7 +77,7 @@ struct ProgramView: View {
                 }
 
                 Section("Principes") {
-                    Text("• Semaines 1 à 3 : charge progressive (moins de répétitions en réserve, +1 série en semaine 3).\n• Semaine 4 : allégée (−40 % de volume) pour assimiler.\n• Exercices stables pendant un bloc pour mesurer la progression, renouvelés au bloc suivant.\n• Charges ajustées par double progression : objectif atteint avec le RIR cible → charge augmentée.")
+                    Text("• Semaines 1 à 3 : charge progressive (moins de répétitions en réserve, +1 série en semaine 3).\n• Semaine 4 : allégée (−40 % de volume) pour assimiler.\n• Exercice principal en alternance A/B d'une semaine à l'autre ; exercices accessoires, circuits et formats cardio différents à chaque séance.\n• Charges ajustées par double progression : objectif atteint avec le RIR cible → charge augmentée.")
                         .font(.footnote)
                     Button("Redémarrer le programme cette semaine", role: .destructive) { model.restartProgram() }
                 }

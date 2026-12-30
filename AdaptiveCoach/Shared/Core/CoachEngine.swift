@@ -14,13 +14,17 @@ public struct CoachContext: Sendable {
     public var adaptation: AdaptationState?    // bilan hebdomadaire / mensuel
     /// Matériel disponible aujourd'hui (remplace celui du profil pour la journée ; nil = matériel habituel).
     public var equipmentToday: [Equipment]?
+    /// Séances proposées les jours précédents (la plus récente en premier) : sert à varier les propositions.
+    public var recentPlanKinds: [SessionKind]
 
     public init(now: Date, report: ReadinessReport, profile: ProfileData, programStart: Date, checkIn: CheckInData?,
                 shifts: [ShiftData], workouts: [WorkoutRecord], setHistory: [SetLog], doneSlotsThisWeek: [SlotCategory],
-                forcedKind: SessionKind? = nil, adaptation: AdaptationState? = nil, equipmentToday: [Equipment]? = nil) {
+                forcedKind: SessionKind? = nil, adaptation: AdaptationState? = nil, equipmentToday: [Equipment]? = nil,
+                recentPlanKinds: [SessionKind] = []) {
         self.now = now; self.report = report; self.profile = profile; self.programStart = programStart; self.checkIn = checkIn
         self.shifts = shifts; self.workouts = workouts; self.setHistory = setHistory; self.doneSlotsThisWeek = doneSlotsThisWeek
         self.forcedKind = forcedKind; self.adaptation = adaptation; self.equipmentToday = equipmentToday
+        self.recentPlanKinds = recentPlanKinds
     }
 }
 
@@ -225,7 +229,20 @@ public enum CoachEngine {
 
         var chosen: SlotCategory?
         var why: [String] = []
-        for slot in remaining {
+        // Variété : la séance proposée hier (et non faite) passe en dernier, puis on privilégie le type de séance
+        // réalisé il y a le plus longtemps. L'ordre du programme ne sert plus qu'à départager.
+        let yesterdaySlot = ctx.recentPlanKinds.first.map(\.slot)
+        var lastDone: [SlotCategory: Date] = [:]
+        for w in ctx.workouts { if let s = ProgramEngine.slot(for: w) { lastDone[s] = max(lastDone[s] ?? .distantPast, w.start) } }
+        let ordered = remaining.enumerated().sorted { a, b in
+            let ka = (a.element == yesterdaySlot ? 1 : 0, lastDone[a.element] ?? .distantPast, a.offset)
+            let kb = (b.element == yesterdaySlot ? 1 : 0, lastDone[b.element] ?? .distantPast, b.offset)
+            return ka < kb
+        }.map(\.element)
+        if let y = yesterdaySlot, remaining.contains(y), ordered.first != y, remaining.first == y {
+            why.append("Pour varier, la séance proposée hier passe après les autres.")
+        }
+        for slot in ordered {
             switch slot {
             case .intensity, .operational:
                 if band == .low || band == .moderate { why.append("\(slot.label) reportée : récupération insuffisante pour de l'intensité."); continue }
@@ -315,9 +332,10 @@ public enum CoachEngine {
         case .strengthUpper: return .strengthUpper
         case .strengthLower: return .strengthLower
         case .operational:
-            if ctx.profile.equipment.contains(.stairs) && position.weekIndex % 3 == 1 { return .stairsLoaded }
-            if position.weekIndex % 3 == 2 { return .gripCore }
-            return .firefighterCircuit
+            // Rotation séance après séance : circuit, préhension/gainage, escaliers lestés (si disponibles).
+            let ordinal = Int((Calendar.current.startOfDay(for: day).timeIntervalSince1970 / 86400).rounded())
+            let options: [SessionKind] = ctx.profile.equipment.contains(.stairs) ? [.firefighterCircuit, .stairsLoaded, .gripCore] : [.firefighterCircuit, .gripCore]
+            return options[ordinal % options.count]
         case .recovery: return .mobility
         }
     }

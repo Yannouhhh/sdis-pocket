@@ -105,6 +105,15 @@ final class AppModel: ObservableObject {
         return (try? context.fetch(d)) ?? []
     }
 
+    /// Séances proposées les 3 jours précédents (lecture seule, sans créer d'entrée).
+    func recentPlanKinds(before today: Date) -> [SessionKind] {
+        (1...3).compactMap { i -> SessionKind? in
+            guard let day = Calendar.current.date(byAdding: .day, value: -i, to: today) else { return nil }
+            let d = FetchDescriptor<DailyReportEntity>(predicate: #Predicate { $0.day == day })
+            return (try? context.fetch(d))?.first?.plan?.kind
+        }
+    }
+
     func reportEntity(for day: Date) -> DailyReportEntity {
         let day = Calendar.current.startOfDay(for: day)
         let d = FetchDescriptor<DailyReportEntity>(predicate: #Predicate { $0.day == day })
@@ -296,7 +305,8 @@ final class AppModel: ObservableObject {
         let done = workouts.filter { $0.start >= monday && $0.start < today }.compactMap(ProgramEngine.slot(for:))
         return CoachContext(now: now, report: r, profile: profile, programStart: profileEntity.programStart, checkIn: todayCheckIn(),
                             shifts: shifts, workouts: workouts, setHistory: allSets, doneSlotsThisWeek: done, forcedKind: forced,
-                            adaptation: adaptation, equipmentToday: dayOverride.current.equipment)
+                            adaptation: adaptation, equipmentToday: dayOverride.current.equipment,
+                            recentPlanKinds: recentPlanKinds(before: today))
     }
 
     private func apply(plan p: SessionPlan, lock: Bool) {
