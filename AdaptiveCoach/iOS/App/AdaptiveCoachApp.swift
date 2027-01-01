@@ -23,7 +23,7 @@ struct AdaptiveCoachApp: App {
         }
         .modelContainer(Persistence.container)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { InstallExpiry.scheduleReminders(); Task { await model.refresh() } }
+            if phase == .active { InstallExpiry.scheduleReminders(); Task { await model.refresh(force: !model.healthDataAccessible) } }
         }
         .backgroundTask(.appRefresh(BackgroundTasks.refreshID)) {
             await BackgroundTasks.run()

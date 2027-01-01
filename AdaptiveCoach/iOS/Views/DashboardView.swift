@@ -10,6 +10,12 @@ struct DashboardView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     header
+                    if model.isNightCarryOver {
+                        Card {
+                            Label("Nuit en cours : bilan et séance d'hier affichés. Le score du jour sera calculé après votre nuit.", systemImage: "moon.zzz.fill")
+                                .font(.footnote)
+                        }
+                    }
                     if !model.healthDataAccessible {
                         Card {
                             Label("Données Santé inaccessibles (iPhone verrouillé ?) : affichage des dernières données en cache.", systemImage: "lock.fill")

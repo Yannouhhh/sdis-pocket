@@ -18,6 +18,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastRefresh: Date?
     @Published private(set) var healthDataAccessible = true
+    /// Entre minuit et 4 h : la nuit n'est pas finie, on garde le bilan et la séance de la veille.
+    @Published private(set) var isNightCarryOver = false
     @Published var activeSession: SessionPlan?        // séance en cours sur iPhone
     @Published var showPlanDetail = false
     @Published var errorMessage: String?
@@ -47,6 +49,12 @@ final class AppModel: ObservableObject {
         ConnectivityService.shared.onCheckIn = { [weak self] c in self?.saveCheckIn(c) }
         ConnectivityService.shared.onWatchSnapshot = { [weak self] s in self?.adoptWatchSnapshot(s) }
         if let d = UserDefaults.standard.data(forKey: "historySummary") { historySummary = try? JSONDecoder().decode(HistorySummary.self, from: d) }
+        // Données Santé de nouveau lisibles (iPhone déverrouillé) : recalcul immédiat, sans attendre un calcul en cours bloqué.
+        NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in
+                if !AppModel.shared.healthDataAccessible { await AppModel.shared.refresh(force: true) }
+            }
+        }
         ConnectivityService.shared.activate()
         if let cached = SnapshotStore.load(), Calendar.current.isDateInToday(cached.generatedAt) { plan = cached.plan }
     }
@@ -87,8 +95,8 @@ final class AppModel: ObservableObject {
         return shifts.filter { $0.end > now }
     }
 
-    func todayCheckIn() -> CheckInData? {
-        let day = Calendar.current.startOfDay(for: Date())
+    func todayCheckIn(at date: Date = Date()) -> CheckInData? {
+        let day = Calendar.current.startOfDay(for: date)
         let d = FetchDescriptor<CheckInEntity>(predicate: #Predicate { $0.day == day })
         return (try? context.fetch(d))?.first?.data
     }
@@ -262,11 +270,18 @@ final class AppModel: ObservableObject {
         if isRefreshing && !force { return }
         isRefreshing = true
         defer { isRefreshing = false; lastRefresh = Date() }
-        let now = Date()
+        let realNow = Date()
+        let cal = Calendar.current
+        let nightCarry = cal.component(.hour, from: realNow) < 4
+        // Avant 4 h, la journée d'hier continue : pas de score « du jour » calculé sans la nuit.
+        let now = nightCarry ? cal.startOfDay(for: realNow).addingTimeInterval(-60) : realNow
+        isNightCarryOver = nightCarry
         let hk = HealthKitService.shared
 
-        var m = await hk.dailyMetrics(days: 90, now: now)
-        var w = await hk.workouts(days: 90, now: now)
+        // iPhone verrouillé : Apple Santé est chiffré et illisible, inutile d'interroger (on passe directement au cache).
+        let protectedOK = UIApplication.shared.isProtectedDataAvailable
+        var m: [DailyMetrics] = protectedOK ? await hk.dailyMetrics(days: 90, now: now) : []
+        var w: [WorkoutRecord] = protectedOK ? await hk.workouts(days: 90, now: now) : []
         let gotData = m.contains { $0.restingHR != nil || $0.sleepAsleep != nil || $0.activeEnergy != nil } || !w.isEmpty
         if gotData {
             healthDataAccessible = true
@@ -283,7 +298,7 @@ final class AppModel: ObservableObject {
         metrics = m
         workouts = all
 
-        let input = ReadinessInput(day: now, now: now, history: m, workouts: all, checkIn: todayCheckIn(), shifts: shifts, profile: profile)
+        let input = ReadinessInput(day: now, now: now, history: m, workouts: all, checkIn: todayCheckIn(at: now), shifts: shifts, profile: profile)
         let r = ReadinessEngine.evaluate(input)
         report = r
 
@@ -307,10 +322,10 @@ final class AppModel: ObservableObject {
         entity.acwr = r.load.acwr
 
         let newPlan: SessionPlan
-        if entity.planLocked, let locked = entity.plan {
+        if (entity.planLocked || nightCarry), let locked = entity.plan {
             newPlan = locked
         } else {
-            var p = CoachEngine.recommend(coachContext(report: r, forced: dayOverride.current.forcedKind))
+            var p = CoachEngine.recommend(coachContext(report: r, forced: nightCarry ? nil : dayOverride.current.forcedKind, now: now))
             if let existing = entity.plan, existing.kind == p.kind { p.id = existing.id }   // identifiant stable dans la journée
             newPlan = p
         }
@@ -320,13 +335,12 @@ final class AppModel: ObservableObject {
         await handleMorningNotification(report: r, now: now, fromBackground: fromBackground)
     }
 
-    func coachContext(report r: ReadinessReport, forced: SessionKind?) -> CoachContext {
-        let now = Date()
+    func coachContext(report r: ReadinessReport, forced: SessionKind?, now: Date = Date()) -> CoachContext {
         let monday = ProgramEngine.mondayOfWeek(now)
         let today = Calendar.current.startOfDay(for: now)
         // Les séances d'aujourd'hui comptent comme faites (la recommandation du jour reste alors visible mais « réalisée »).
         let done = workouts.filter { $0.start >= monday && $0.start < today }.compactMap(ProgramEngine.slot(for:))
-        return CoachContext(now: now, report: r, profile: profile, programStart: profileEntity.programStart, checkIn: todayCheckIn(),
+        return CoachContext(now: now, report: r, profile: profile, programStart: profileEntity.programStart, checkIn: todayCheckIn(at: now),
                             shifts: shifts, workouts: workouts, setHistory: allSets, doneSlotsThisWeek: done, forcedKind: forced,
                             adaptation: adaptation, equipmentToday: dayOverride.current.equipment,
                             recentPlanKinds: recentPlanKinds(before: today))
