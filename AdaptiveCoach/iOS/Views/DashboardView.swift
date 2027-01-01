@@ -18,6 +18,12 @@ struct DashboardView: View {
                     }
                     readinessCard
                     if model.todayCheckIn() == nil { checkInPrompt }
+                    if InstallExpiry.isSoon, let expiry = InstallExpiry.label() {
+                        Label(expiry + " Pensez à réinstaller avec Sideloadly.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote.bold()).foregroundStyle(Theme.recoveryLow)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding().background(Theme.recoveryLow.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    }
                     if let plan = model.plan { PlanCard(plan: plan) }
                     sleepCard
                     loadCard

@@ -8,6 +8,14 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let expiry = InstallExpiry.label() {
+                    Section {
+                        Label(expiry, systemImage: InstallExpiry.isSoon ? "exclamationmark.triangle.fill" : "checkmark.seal")
+                            .foregroundStyle(InstallExpiry.isSoon ? Theme.recoveryLow : .secondary)
+                    } header: { Text("Installation") } footer: {
+                        Text("Rappel automatique la veille et 3 h avant. Réinstallez avec Sideloadly et le même identifiant : vos données sont conservées.")
+                    }
+                }
                 ProfileFields()
                 GoalsFields()
                 EquipmentFields()

@@ -23,7 +23,7 @@ struct AdaptiveCoachApp: App {
         }
         .modelContainer(Persistence.container)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.refresh() } }
+            if phase == .active { InstallExpiry.scheduleReminders(); Task { await model.refresh() } }
         }
         .backgroundTask(.appRefresh(BackgroundTasks.refreshID)) {
             await BackgroundTasks.run()
@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         NotificationService.registerCategories()
+        InstallExpiry.scheduleReminders()
         // Les requêtes d'observation HealthKit doivent être (ré)installées à chaque lancement, y compris en arrière-plan.
         HealthObserver.shared.start()
         // Contrôle « Séance du jour » (Centre de contrôle) : ouvre le détail de la séance.
@@ -48,6 +49,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let action = response.actionIdentifier
+        if [NotificationService.actionOther, NotificationService.actionNoEquipment, NotificationService.actionRest].contains(action) {
+            await AppModel.shared.handleNotificationAction(action)
+            return
+        }
+        if response.notification.request.content.threadIdentifier == "install" { return }
         await MainActor.run {
             let model = AppModel.shared
             if action == NotificationService.actionStart, let p = model.plan, !p.isRest {

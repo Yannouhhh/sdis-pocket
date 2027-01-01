@@ -218,14 +218,37 @@ final class AppModel: ObservableObject {
     func chooseAlternative(_ kind: SessionKind) {
         guard let report else { return }
         var o = dayOverride.current
-        o.forcedKind = kind == .rest ? nil : kind
+        o.forcedKind = kind
         dayOverride = o
         o.save()
         let ctx = coachContext(report: report, forced: kind)
         var p = CoachEngine.recommend(ctx)
         p.alternativeKinds = plan?.alternativeKinds.filter { $0 != kind } ?? []
-        if let current = plan?.kind, !p.alternativeKinds.contains(current) { p.alternativeKinds.insert(current, at: 0) }
+        // La séance quittée passe en fin de liste : « Autre séance » répété fait défiler toutes les options.
+        if let current = plan?.kind, current != kind, !p.alternativeKinds.contains(current) { p.alternativeKinds.append(current) }
         apply(plan: p, lock: false)
+    }
+
+    /// Action choisie depuis la notification (iPhone ou montre), traitée en arrière-plan.
+    func handleNotificationAction(_ id: String) async {
+        let stale = lastRefresh.map { !Calendar.current.isDateInToday($0) } ?? true
+        if report == nil || plan == nil || stale { await refresh(force: true, fromBackground: true) }
+        let prefix: String
+        switch id {
+        case NotificationService.actionOther:
+            guard let next = plan?.alternativeKinds.first(where: { $0 != .rest }) else { return }
+            chooseAlternative(next)
+            prefix = "Autre séance"
+        case NotificationService.actionNoEquipment:
+            setEquipmentToday(EquipmentPresets.none)
+            prefix = "Sans matériel"
+        case NotificationService.actionRest:
+            chooseAlternative(.rest)
+            prefix = "Repos noté"
+        default:
+            return
+        }
+        await NotificationService.postUpdate(snapshot, day: Calendar.current.startOfDay(for: Date()), prefix: prefix)
     }
 
     func lockTodayPlan() {

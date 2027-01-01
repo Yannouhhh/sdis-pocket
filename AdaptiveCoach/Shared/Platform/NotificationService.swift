@@ -9,12 +9,22 @@ enum NotificationService {
     static let categoryRest = "REST_TIMER"
     static let actionStart = "START_SESSION"
     static let actionDetails = "VIEW_DETAILS"
+    // Actions traitées en arrière-plan par l'iPhone : utilisables directement depuis la notification relayée sur la montre.
+    static let actionOther = "OTHER_SESSION"
+    static let actionNoEquipment = "NO_EQUIPMENT"
+    static let actionRest = "REST_TODAY"
 
     static func registerCategories() {
         let start = UNNotificationAction(identifier: actionStart, title: "Démarrer la séance", options: [.foreground])
         let details = UNNotificationAction(identifier: actionDetails, title: "Voir le détail", options: [.foreground])
         #if os(iOS)
-        let daily = UNNotificationCategory(identifier: categoryDaily, actions: [start, details], intentIdentifiers: [],
+        let other = UNNotificationAction(identifier: actionOther, title: "Autre séance", options: [],
+                                         icon: UNNotificationActionIcon(systemImageName: "arrow.triangle.2.circlepath"))
+        let noEq = UNNotificationAction(identifier: actionNoEquipment, title: "Sans matériel", options: [],
+                                        icon: UNNotificationActionIcon(systemImageName: "figure.cooldown"))
+        let restAction = UNNotificationAction(identifier: actionRest, title: "Repos aujourd'hui", options: [],
+                                              icon: UNNotificationActionIcon(systemImageName: "bed.double"))
+        let daily = UNNotificationCategory(identifier: categoryDaily, actions: [other, noEq, restAction, start], intentIdentifiers: [],
                                            hiddenPreviewsBodyPlaceholder: "Votre séance du jour", options: [])
         #else
         let daily = UNNotificationCategory(identifier: categoryDaily, actions: [start, details], intentIdentifiers: [], options: [])
@@ -84,6 +94,16 @@ enum NotificationService {
         comps.minute = minute
         let req = UNNotificationRequest(identifier: morningID(for: day), content: c,
                                         trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
+        try? await UNUserNotificationCenter.current().add(req)
+    }
+
+    /// Nouvelle proposition après une action (remplace la notification du jour ; relayée sur la montre si l'iPhone est verrouillé).
+    static func postUpdate(_ snapshot: CoachSnapshot, day: Date, prefix: String) async {
+        let c = content(for: snapshot)
+        c.title = prefix + " · " + c.title
+        c.sound = nil
+        let req = UNNotificationRequest(identifier: morningID(for: day), content: c,
+                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
         try? await UNUserNotificationCenter.current().add(req)
     }
 
