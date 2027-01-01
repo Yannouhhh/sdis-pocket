@@ -5,6 +5,7 @@ import UIKit
 struct SessionRunnerView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     let plan: SessionPlan
 
     @State private var start = Date()
@@ -48,8 +49,16 @@ struct SessionRunnerView: View {
             }
             .sheet(isPresented: $finishing) { finishSheet }
             .onReceive(timer) { t in tick(t) }
-            .onAppear { prepare() }
+            .onAppear { prepare(); keepScreenOn(true) }
+            .onDisappear { keepScreenOn(false) }
+            .onChange(of: scenePhase) { _, phase in keepScreenOn(phase == .active) }
         }
+    }
+
+    /// Empêche la mise en veille automatique pendant la séance (le bouton latéral verrouille toujours l'iPhone).
+    /// Rétabli dès que la séance est fermée ou que l'app passe en arrière-plan.
+    private func keepScreenOn(_ on: Bool) {
+        UIApplication.shared.isIdleTimerDisabled = on
     }
 
     // MARK: En-tête
