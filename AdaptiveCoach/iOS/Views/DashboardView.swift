@@ -20,6 +20,8 @@ struct DashboardView: View {
                         Card {
                             Label("Données Santé inaccessibles (iPhone verrouillé ?) : affichage des dernières données en cache.", systemImage: "lock.fill")
                                 .font(.footnote)
+                            Button("Réessayer la lecture d'Apple Santé") { model.retryHealthAccess() }.font(.footnote.bold())
+                            Text("Si ce message persiste iPhone déverrouillé : Profil › Diagnostic Apple Santé.").font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     readinessCard

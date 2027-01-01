@@ -32,6 +32,8 @@ final class AppModel: ObservableObject {
     private(set) var adaptationInput: AdaptationInput?
 
     private var refreshTask: Task<Void, Never>?
+    /// Numéro du dernier calcul lancé : un calcul plus ancien (ex. démarré iPhone verrouillé) ne peut pas écraser un plus récent.
+    private var refreshGeneration = 0
 
     init() {
         context = ModelContext(Persistence.container)
@@ -266,6 +268,8 @@ final class AppModel: ObservableObject {
 
     // MARK: Calcul
 
+    func retryHealthAccess() { Task { await refresh(force: true) } }
+
     func refresh(force: Bool = false, fromBackground: Bool = false) async {
         if isRefreshing && !force { return }
         isRefreshing = true
@@ -280,8 +284,15 @@ final class AppModel: ObservableObject {
 
         // iPhone verrouillé : Apple Santé est chiffré et illisible, inutile d'interroger (on passe directement au cache).
         let protectedOK = UIApplication.shared.isProtectedDataAvailable
+        refreshGeneration += 1
+        let generation = refreshGeneration
         var m: [DailyMetrics] = protectedOK ? await hk.dailyMetrics(days: 90, now: now) : []
         var w: [WorkoutRecord] = protectedOK ? await hk.workouts(days: 90, now: now) : []
+        // Déverrouillé entre-temps : ce calcul basé sur le cache est abandonné au profit d'un calcul sur les vraies données.
+        if !protectedOK && UIApplication.shared.isProtectedDataAvailable {
+            Task { await self.refresh(force: true) }
+            return
+        }
         let gotData = m.contains { $0.restingHR != nil || $0.sleepAsleep != nil || $0.activeEnergy != nil } || !w.isEmpty
         if gotData {
             healthDataAccessible = true
@@ -293,6 +304,7 @@ final class AppModel: ObservableObject {
             m = cm
             w = loadCache("workouts") ?? []
         }
+        guard generation == refreshGeneration else { return }
         let appWorkouts = sessionLogs.filter { $0.start > now.addingTimeInterval(-90 * 86400) }.map(\.workoutRecord)
         let all = LoadEngine.deduplicate(w + appWorkouts)
         metrics = m
