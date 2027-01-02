@@ -18,8 +18,13 @@ struct DashboardView: View {
                     }
                     if !model.healthDataAccessible {
                         Card {
-                            Label("Données Santé inaccessibles (iPhone verrouillé ?) : affichage des dernières données en cache.", systemImage: "lock.fill")
-                                .font(.footnote)
+                            if model.healthEntitlementMissing {
+                                Label("Accès Apple Santé perdu à la réinstallation (droit HealthKit absent de la signature). Données affichées : dernier cache. Réinstallez avec xcross et AdaptiveCoach-iphone.ipa (guide B7) : vos données sont conservées.", systemImage: "heart.slash.fill")
+                                    .font(.footnote).foregroundStyle(Theme.recoveryLow)
+                            } else {
+                                Label("Données Santé inaccessibles (iPhone verrouillé ?) : affichage des dernières données en cache.", systemImage: "lock.fill")
+                                    .font(.footnote)
+                            }
                             Button("Réessayer la lecture d'Apple Santé") { model.retryHealthAccess() }.font(.footnote.bold())
                             Text("Si ce message persiste iPhone déverrouillé : Profil › Diagnostic Apple Santé.").font(.caption2).foregroundStyle(.secondary)
                         }
@@ -27,7 +32,7 @@ struct DashboardView: View {
                     readinessCard
                     if model.todayCheckIn() == nil { checkInPrompt }
                     if InstallExpiry.isSoon, let expiry = InstallExpiry.label() {
-                        Label(expiry + " Pensez à réinstaller avec Sideloadly.", systemImage: "exclamationmark.triangle.fill")
+                        Label(expiry + " Pensez à réinstaller avec xcross.", systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote.bold()).foregroundStyle(Theme.recoveryLow)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding().background(Theme.recoveryLow.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))

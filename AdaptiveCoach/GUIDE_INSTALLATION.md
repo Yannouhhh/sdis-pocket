@@ -135,9 +135,10 @@ la retire volontairement (« Watch apps are currently supported for paid develop
 et sans Mac, l'app Adaptive Coach ne peut donc pas être installée sur la montre.** La notification du matin est alors calculée
 par l'iPhone et relayée sur la montre ; le cardio guidé passe par l'app Exercice (WorkoutKit).
 
-**Renouvellement (tous les 7 jours), sans perdre Apple Santé :** une fois les identifiants préparés par xcross (HealthKit activé),
-Sideloadly peut réinstaller : *Advanced Options* › décocher *Use automatic bundle ID* › saisir l'identifiant préfixé
-(`XCR-<équipe>.fr.yannouh.adaptivecoach`, affiché par xcross) › Start. Vérifiez ensuite Profil › *Diagnostic Apple Santé*.
+**Renouvellement (tous les 7 jours) : utilisez xcross, pas Sideloadly.** Constaté (janvier 2027) : après expiration,
+l'identifiant d'app gratuit est recréé **sans HealthKit** et une réinstallation Sideloadly donne « droit HealthKit ABSENT ».
+`xcross install …\AdaptiveCoach-iphone.ipa` (choix **1**) réactive HealthKit à chaque fois et met à jour l'app en place
+(même identifiant : données conservées, pas besoin de désinstaller). Vérifiez ensuite Profil › *Diagnostic Apple Santé*.
 
 ---
 

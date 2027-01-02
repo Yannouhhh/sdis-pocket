@@ -13,7 +13,7 @@ struct SettingsView: View {
                         Label(expiry, systemImage: InstallExpiry.isSoon ? "exclamationmark.triangle.fill" : "checkmark.seal")
                             .foregroundStyle(InstallExpiry.isSoon ? Theme.recoveryLow : .secondary)
                     } header: { Text("Installation") } footer: {
-                        Text("Rappel automatique la veille et 3 h avant. Réinstallez avec Sideloadly et le même identifiant : vos données sont conservées.")
+                        Text("Rappel automatique la veille et 3 h avant. Réinstallez avec xcross (AdaptiveCoach-iphone.ipa) : données et accès Santé conservés.")
                     }
                 }
                 ProfileFields()

@@ -20,6 +20,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var healthDataAccessible = true
     /// Entre minuit et 4 h : la nuit n'est pas finie, on garde le bilan et la séance de la veille.
     @Published private(set) var isNightCarryOver = false
+    /// La signature de l'app ne contient pas le droit HealthKit (réinstallation sans xcross) : lecture Santé impossible.
+    var healthEntitlementMissing: Bool {
+        guard let ent = HealthDiagnostics.provisioningEntitlements() else { return false }
+        return (ent["com.apple.developer.healthkit"] as? Bool) != true
+    }
     @Published var activeSession: SessionPlan?        // séance en cours sur iPhone
     @Published var showPlanDetail = false
     @Published var errorMessage: String?

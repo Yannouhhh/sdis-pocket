@@ -97,7 +97,7 @@ enum HealthDiagnostics {
             return HealthDiagnostic(
                 verdict: .missingEntitlement,
                 title: "La signature n'a pas accordé l'accès à Apple Santé",
-                advice: "L'outil d'installation (Sideloadly avec un identifiant Apple gratuit) a signé l'app sans le droit HealthKit : iOS bloque alors toute lecture, l'app n'y peut rien. Réinstallez avec Sideloadly en vérifiant les options de signature (voir guide, partie E), ou utilisez une méthode qui accorde HealthKit (Xcode ou TestFlight).",
+                advice: "L'outil d'installation (Sideloadly avec un identifiant Apple gratuit) a signé l'app sans le droit HealthKit : iOS bloque alors toute lecture, l'app n'y peut rien. Réinstallez avec xcross (AdaptiveCoach-iphone.ipa, choix 1 : guide B7) : il réactive HealthKit et conserve vos données. Sideloadly seul ne le fait pas.",
                 details: details)
         }
         if probeError != nil || authorizationError != nil {

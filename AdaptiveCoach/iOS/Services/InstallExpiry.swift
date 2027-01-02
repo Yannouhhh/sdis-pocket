@@ -28,7 +28,7 @@ enum InstallExpiry {
         let f = DateFormatter()
         f.locale = Locale(identifier: "fr_FR")
         f.dateFormat = "EEEE d MMMM 'à' HH'h'mm"
-        if d <= now { return "Installation expirée : relancez Sideloadly." }
+        if d <= now { return "Installation expirée : relancez xcross." }
         return "Installation valable jusqu'au \(f.string(from: d))."
     }
 
@@ -52,7 +52,7 @@ enum InstallExpiry {
             guard fire > now.addingTimeInterval(60) else { continue }
             let c = UNMutableNotificationContent()
             c.title = title
-            c.body = "Fin de validité \(when). Branchez l'iPhone au PC et relancez Sideloadly avec le même identifiant : vos données sont conservées."
+            c.body = "Fin de validité \(when). Branchez l'iPhone au PC et relancez xcross install avec AdaptiveCoach-iphone.ipa : vos données et l'accès Santé sont conservés."
             c.sound = .default
             c.threadIdentifier = "install"
             c.interruptionLevel = .active
