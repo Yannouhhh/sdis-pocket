@@ -140,6 +140,20 @@ l'identifiant d'app gratuit est recréé **sans HealthKit** et une réinstallati
 `xcross install …\AdaptiveCoach-iphone.ipa` (choix **1**) réactive HealthKit à chaque fois et met à jour l'app en place
 (même identifiant : données conservées, pas besoin de désinstaller). Vérifiez ensuite Profil › *Diagnostic Apple Santé*.
 
+**Procédure de renouvellement qui a fonctionné (janvier 2027) :**
+1. iPhone branché, déverrouillé, « Se fier » accepté. Nouveau PowerShell **normal** :
+   `Remove-Item Env:XCROSS_ANISETTE_URL -ErrorAction SilentlyContinue` puis
+   `xcross install C:\Users\VOUS\Downloads\AdaptiveCoach-iphone.ipa` (choix **1**).
+   Le tunnel (`xcross tunnel`) n'a pas été nécessaire.
+2. Attendu : « Enabled the HEALTHKIT capability » puis « Launched ».
+3. Si xcross signale une session expirée ou « Apple Developer services are unreachable » :
+   `xcross update`, puis `xcross auth clean` et `xcross auth --apple-id votre@adresse` **avec le serveur par défaut**
+   (mac-ani.jkcoxson.com), puis relancer l'étape 1.
+4. Serveurs anisette publics instables : un serveur peut casser la connexion (`HandshakeException`,
+   `StartProvisioningError`, HTTP 401). Ne multipliez pas les tentatives de connexion dans la même soirée
+   (risque de verrouillage du compte Apple) ; un seul autre serveur, sinon réessayez plus tard.
+
+
 ---
 
 ## B bis. Installation sans Mac, payante (TestFlight)
